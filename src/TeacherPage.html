@@ -467,13 +467,29 @@
   }
   function renderAsks(r) {
     {
-      $('#t-asks-n').textContent = r.asks.length ? '(' + r.asks.length + ')' : '';
+      $('#t-asks-n').textContent = r.asks.length ? '(' + r.asks.length + ')' : '';   // the top bar = every open question
+      // #109 filter (this session only): Class (All classes + each class) and Student (All students + the class's students)
+      var F = T.askF = T.askF || { cls: '', st: '' }, cls = r.classes || [], sts = r.students || [];
+      if (F.cls && !cls.some(function (c) { return c.id === F.cls; })) F.cls = '';
+      var inC = F.cls ? cls.filter(function (c) { return c.id === F.cls; })[0].members : null;
+      var stOpts = sts.filter(function (x) { return !inC || inC.indexOf(x.code) >= 0; });
+      if (F.st && !stOpts.some(function (x) { return x.code === F.st; })) F.st = '';
+      var rows = r.asks.map(function (a, i) { return { a: a, i: i }; }).filter(function (x) {
+        return (!F.cls || (x.a.classes || []).indexOf(F.cls) >= 0) && (!F.st || x.a.student_code === F.st); });
       var h = '<h1>Asked</h1>';
-      h += r.asks.length ? '<table class="t-table"><tr><th>Question</th><th>Student</th><th>Note</th><th>Set</th><th></th></tr>' + r.asks.map(function (a, i) {
+      if (r.asks.length) h += '<div class="t-askf"><label>Class <select id="t-askf-c"><option value="">All classes</option>' + cls.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === F.cls ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Student <select id="t-askf-s"><option value="">All students</option>' + stOpts.map(function (x) { return '<option value="' + esc(x.code) + '"' + (x.code === F.st ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+        '<span class="muted" id="t-askf-n">' + rows.length + ' of ' + r.asks.length + '</span></div>';
+      h += !r.asks.length ? '<div class="empty">No open questions. 🎉</div>' : !rows.length ? '<div class="empty">No open questions here.</div>' :
+        '<table class="t-table" id="t-asks"><tr><th>Question</th><th>Student</th><th>Note</th><th>Set</th><th></th></tr>' + rows.map(function (x) {
+        var a = x.a, i = x.i;
         return '<tr><td>' + codeHtml(a.code) + '</td><td>' + esc(a.student) + '</td><td>' + (a.note ? '“' + esc(a.note) + '”' : '<span class="muted">(no note)</span>') + '</td><td class="muted">' + esc(a.set_title) + ' · ' + esc(a.date) + ' · ' + (a.right1 ? 'right' : a.best ? 'fixed later' : 'wrong') + '</td>' +
           '<td class="t-rbtd"><span class="t-rowbtns"><button type="button" class="t-sb" data-res="' + i + '">Resolve</button><button type="button" class="t-sb go" data-open="' + i + '">Go over</button></span></td></tr>';
-      }).join('') + '</table>' : '<div class="empty">No open questions. 🎉</div>';
+      }).join('') + '</table>';
       body().innerHTML = h; bindCopies(body());
+      var fc = $('#t-askf-c'), fs = $('#t-askf-s');
+      if (fc) fc.onchange = function () { F.cls = fc.value; renderAsks(r); };
+      if (fs) fs.onchange = function () { F.st = fs.value; renderAsks(r); };
       $$('[data-open]', body()).forEach(function (b) { b.onclick = function () { var a = r.asks[+b.getAttribute('data-open')]; openGo([a.qid], a.qid, { back: 'Back to Asked', who: a.student, side: side('st:' + a.student_code, 's:' + a.set_id) }); }; });
       $$('[data-res]', body()).forEach(function (b) { b.onclick = function () {
         var i = +b.getAttribute('data-res'), a = r.asks[i];

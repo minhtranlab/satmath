@@ -363,12 +363,19 @@ function asksInbox(code) {
   var names = {}; readTable_('Students').rows.forEach(function (r) { names[normCode_(r.student_code)] = String(r.name || r.student_code); });
   var sets = {}; readTable_('Sets').rows.forEach(function (s) { sets[String(s.set_id)] = s; });
   var qc = {}; questionRows_().forEach(function (r) { qc[String(r.qid)] = clean_(r.code); });
+  // #109 filter by class / student on the page: each row carries the student's classes (a student in 2 classes shows under both)
+  var classes = readTable_('Classes').rows.filter(function (c) { return String(c.active) !== 'No'; }).map(function (c) {
+    return { id: String(c.class_id), name: clean_(c.name), members: String(c.student_codes || '').split(/[,\s]+/).map(normCode_).filter(String) }; });
+  var inCls = {}; classes.forEach(function (c) { c.members.forEach(function (m) { (inCls[m] = inCls[m] || []).push(c.id); }); });
+  var students = readTable_('Students').rows.filter(function (r) { return String(r.active) !== 'No'; }).map(function (r) { return { code: normCode_(r.student_code), name: String(r.name || r.student_code) }; })
+    .sort(function (a, b) { return a.name.localeCompare(b.name); });
   var out = readTable_('Responses').rows.filter(function (r) { return r.asked && String(r.ask_status) === 'open'; }).map(function (r) {
     return { set_id: String(r.set_id), qid: String(r.qid), code: qc[String(r.qid)] || '', student: names[normCode_(r.student_code)] || r.student_code, student_code: normCode_(r.student_code),
+             classes: inCls[normCode_(r.student_code)] || [],
              note: clean_(r.ask_note), date: dateStr_(r.ask_at || r.submitted_at), ms: toMs_(r.ask_at || r.submitted_at), set_title: setTitle_(sets[String(r.set_id)] || {}),
              right1: Number(r.try1_correct) === 1, best: Number(r.best_correct) === 1 };
   }).sort(function (a, b) { return b.ms - a.ms; });
-  return { ok: true, asks: out };
+  return { ok: true, asks: out, classes: classes.map(function (c) { return { id: c.id, name: c.name, members: c.members }; }), students: students };
 }
 
 /* ============================== student profile ============================== */

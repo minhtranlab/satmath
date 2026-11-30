@@ -2232,7 +2232,8 @@
     $('#scr-test').classList.toggle('finger-scrolls', !on);
     if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   }
-  var PEN_C = { blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)' };
+  var PEN_C = { black: '#1b1b1b', blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)', pink: 'rgba(255,111,181,0.34)', lgreen: 'rgba(110,214,110,0.36)' };
+  var PEN_HL = { yellow: 1, pink: 1, lgreen: 1 };                         // #109 highlighters: semi-transparent, wide, under the ink
   function penZ() { return (A.st && A.st.zoom) || 1; }
   function penPanes() {                                                  // Minh 17/11: one page = the whole width (the white margins too)
     var q = curQ(), b = q && qBox(q.qid); if (!b) return [];
@@ -2277,9 +2278,9 @@
       if (!c._w) return;
       var g = c.getContext('2d');
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, c._w, c._h);
-      PEN.strokes.forEach(function (s) {
+      PEN.strokes.filter(function (s) { return PEN_HL[s.c]; }).concat(PEN.strokes.filter(function (s) { return !PEN_HL[s.c]; })).forEach(function (s) {
         if (s.pane !== i) return;
-        var p = penPts(s), hl = s.c === 'yellow', k = z / (s.z || 1);
+        var p = penPts(s), hl = !!PEN_HL[s.c], k = z / (s.z || 1);
         g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = PEN_C[s.c];
         g.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k;
         g.beginPath(); g.moveTo(p[0][0], p[0][1]);

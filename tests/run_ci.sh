@@ -39,4 +39,7 @@ run node e2e_module_test.js  # #101 browser: assign Full → Module 1 timed → 
 run node ipad107_test.js     # #107 iPad: Apple Pencil draws at once (no selection / toolbar), a finger scrolls; "✋ Finger draws" switch (kept per device); divider: 32 px finger target, 25–75 %
 run node pen108_test.js      # #108 pen over both panes (stroke = its pane, scrolls with it, stays on divider drag, eraser / Undo) + Select: loop, drag inside the pane, Delete, Undo (mouse, Pencil, finger with the switch)
 run node spr108_test.js      # #108 grid-in by the official SAT entry rules (TZ spr52 cases), Show answer = typeable forms, browser = server grader, box + directions, Gridin_Keys + Gridin_Regrade (dry run / apply)
+run node pen109_test.js      # #109 pen bar: 4 pens + 3 highlighters at the right end, tools left, ≥ 32 px, highlighters see-through + under the ink, default Blue
+run node asks109_test.js     # #109 Asked: filter by class / student (client side), top bar keeps the total, Resolve / Go over, kept for the session
+run node site109_test.js     # #109 Pages wrapper: manifest (standalone, white, icons), Apple tags, safe areas
 echo "ALL SUITES PASSED"
