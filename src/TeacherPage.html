@@ -237,7 +237,7 @@
       (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">' + ((r.pwt || []).length ? 'Live (' + r.pwt.length + ')' : 'Practise with teacher') + '</button>' : '') + refreshBtn() + '</div></div>';
     h += '<div class="t-bar"><label>Look at <select id="t-scope" class="field">' + r.scopes.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === r.scope ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select></label>' +
       '<input id="t-search" class="field" placeholder="Find a question: E326, M12, CB id…" autocomplete="off" value="' + esc(T.filter) + '"></div>';
-    h += '<div class="t-tabs" role="tablist">' + [['go', 'What to go over'], ['grid', 'Grid'], ['asg', 'Assignments (' + r.assignments.length + ')']].map(function (t) {
+    h += '<div class="t-tabs" role="tablist">' + [['go', 'What to go over'], ['grid', 'Grid'], ['asg', 'Assignments (' + r.assignments.length + ')'], ['book', 'Book chapters']].filter(function (t) { return t[0] !== 'book' || r.target.kind !== 'all'; }).map(function (t) {
       return '<button type="button" role="tab" data-tab="' + t[0] + '" class="' + (T.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="t-tabbody"></div>';
     body().innerHTML = h;
     $('#t-back').onclick = showHome; bindRefresh();
@@ -263,6 +263,25 @@
     $$('[data-tab]', body()).forEach(function (b) { b.onclick = function () { T.tab = b.getAttribute('data-tab'); $$('[data-tab]', body()).forEach(function (x) { x.classList.toggle('on', x === b); }); renderTab(); }; });
     renderTab();
   }
+  /** #106 "Book chapters": chapters × students, the latest chapter homework (first try %) + set letter; click → that result. */
+  function renderBook(tb) {
+    var target = T.target, key = 'book|' + target, have = cget(key);
+    if (!have) tb.innerHTML = '<div class="spinner"></div>';
+    (have ? Promise.resolve(have) : call('bookChapterView', A.code, target)).then(function (r) {
+      cput(key, r); if (T.tab !== 'book' || T.target !== target) return;
+      var L = { C: 'C', N: 'N', F: 'F', L: 'L' }, cls = function (p) { return p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'; };
+      var any = Object.keys(r.cells).length;
+      tb.innerHTML = '<p class="muted t-bk-key">Latest chapter homework · first try % · C Basic · N Advanced · F Full · L By level</p>' +
+        '<div class="t-bk-wrap"><table class="t-bk" id="t-bk"><thead><tr><th>Chapter</th>' + r.students.map(function (s) { return '<th>' + esc(s.name.split(/\s+/)[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        r.chapters.map(function (c) {
+          return '<tr><th><span class="muted">Ch ' + c.no + '</span> ' + esc(c.title) + '</th>' + r.students.map(function (s) {
+            var x = r.cells[c.no + '|' + s.code];
+            return x ? '<td><button type="button" class="t-bkc ' + cls(x.pct) + '" data-bkres="' + esc(x.set_id) + '" title="' + esc(s.name + ' · ' + x.right + '/' + x.n + ' · ' + x.date + ' · ' + r.sets[x.set]) + '">' + x.pct + '% <b>' + L[x.set] + '</b></button></td>' : '<td class="muted">·</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>' + (any ? '' : '<p class="muted">No chapter homework done yet.</p>');
+      $$('[data-bkres]', tb).forEach(function (b) { b.onclick = function () { call('teacherResult', A.code, b.getAttribute('data-bkres')).then(X.renderResult).catch(function (e) { toast(X.errMsg(e)); }); }; });
+    }).catch(function (e) { tb.innerHTML = '<div class="empty">' + esc(X.errMsg(e)) + '</div>'; });
+  }
   function clsRow() { var r = T.cv; return r && T.home ? (T.home.classes || []).filter(function (c) { return c.class_id === r.target.id; })[0] : null; }
   function filtered() {
     var f = T.filter.toUpperCase();
@@ -280,6 +299,7 @@
   function renderTab() {
     var tb = $('#t-tabbody'), r = T.cv;
     if (T.tab === 'asg') { tb.innerHTML = asgListHtml(r.assignments); bindAsg(tb); return; }
+    if (T.tab === 'book') { renderBook(tb); return; }
     var rows = filtered();
     if (!rows.length) { tb.innerHTML = '<div class="empty">' + (T.filter ? 'Not in this list · Enter = library' : 'Nothing in this period') + '</div>'; return; }
     if (T.tab === 'grid') { renderGrid(tb, rows); return; }
@@ -346,7 +366,7 @@
         '<div class="t-asgst">' + a.students.map(function (s) { return s.state === 'done' ? '<button type="button" class="t-mini right" data-modres="' + esc(s.set_id) + '">' + esc(s.name) + ': ' + (s.range ? esc(s.range) : s.first_try + '/' + a.n) + '</button>' : '<span class="t-mini ' + (s.state === 'in progress' ? 'fixed' : '') + '">' + esc(s.name) + ': ' + esc(s.state) + '</span>'; }).join('') + '</div>' +
         '<div class="t-asgbtn t-rowbtns">' + (a.status === 'published' ? '<button type="button" class="t-sb" data-aclose="' + esc(a.assignment_id) + '">Cancel</button>' : '') +
         '<button type="button" class="t-sb go" data-ascope="' + esc(a.assignment_id) + '">What to go over</button></div></div>';
-      return '<div class="t-asg"><div><b>' + esc(a.title) + '</b> <span class="muted">' + a.n + ' questions · from ' + esc(a.available_from) + (a.due ? ' · due ' + esc(a.due) : '') + ' · ' + esc(a.status) + '</span></div>' +
+      return '<div class="t-asg"><div><b>' + esc(a.title) + '</b> <span class="muted">' + (a.kind === 'book' ? 'Book chapter · ' + esc(a.mode_name || a.form) + ' · ' : '') + a.n + ' questions · from ' + esc(a.available_from) + (a.due ? ' · due ' + esc(a.due) : '') + ' · ' + esc(a.status) + '</span></div>' +
         '<div class="t-asgst">' + a.students.map(function (s) { return '<span class="t-mini ' + (s.state === 'done' ? 'right' : s.state === 'in progress' ? 'fixed' : '') + '">' + esc(s.name) + ': ' + (s.state === 'done' ? s.first_try + '/' + a.n + ' → ' + s.best + '/' + a.n : s.state) + '</span>'; }).join('') + '</div>' +
         '<div class="t-asgbtn t-rowbtns">' + (a.status === 'published' ? '<button type="button" class="t-sb" data-aclose="' + esc(a.assignment_id) + '">Cancel</button>' : '') +
         '<button type="button" class="t-sb go" data-ascope="' + esc(a.assignment_id) + '">What to go over</button></div></div>';
@@ -782,7 +802,7 @@
       var today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
       var hw = 'Homework – ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
       body().innerHTML = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><h1>' + (T.editId ? 'Change questions' : 'New assignment') + '</h1>' +
-        '<div class="t-seg b-kind" role="group" aria-label="Kind of assignment"><button type="button" data-kind="questions" class="on">Questions</button><button type="button" data-kind="placement" id="b-kind-pl">Placement test</button><button type="button" data-kind="module" id="b-kind-mod">Real-test module</button></div>' +
+        '<div class="t-seg b-kind" role="group" aria-label="Kind of assignment"><button type="button" data-kind="questions" class="on">Questions</button><button type="button" data-kind="placement" id="b-kind-pl">Placement test</button><button type="button" data-kind="module" id="b-kind-mod">Real-test module</button><button type="button" data-kind="book" id="b-kind-book">Book chapter</button></div>' +
         '<p class="sub" id="b-sub"></p>' +
         '<div class="t-form"><label>To<select id="b-to" class="field">' + opts + '</select></label><label>Title<input id="b-title" class="field" maxlength="80" value="' + esc(hw) + '"></label>' +
         '<label>Available from<input id="b-from" type="date" class="field" value="' + today + '"></label><label>Due (optional)<input id="b-due" type="date" class="field"></label></div>' +
@@ -792,6 +812,7 @@
       var kind = 'questions';
       var draw = function () {
         $$('[data-kind]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-kind') === kind); });
+        if (kind === 'book') { $('#b-sub').textContent = ''; $('#b-pick').innerHTML = ''; bookForm(to); return; }   // #106 book chapter homework
         if (kind === 'module') {                                       // #101 built for each student when they start it
           $('#b-sub').textContent = '';
           $('#b-pick').innerHTML = '';
@@ -818,14 +839,54 @@
       };
       $$('[data-kind]').forEach(function (b) { b.onclick = function () {
         var k = b.getAttribute('data-kind'); if (k === kind) return;
-        var ti = $('#b-title'), auto = [hw, 'Placement test', 'Real-test module'].indexOf(ti.value) >= 0;
+        var ti = $('#b-title'), auto = [hw, 'Placement test', 'Real-test module'].indexOf(ti.value) >= 0 || ti.getAttribute('data-auto') === ti.value;
         if (auto) ti.value = k === 'placement' ? 'Placement test' : k === 'module' ? 'Real-test module' : hw;
+        ti.removeAttribute('data-auto');
         kind = k; draw();
       }; });
       to.onchange = function () { if (kind === 'questions') loadTree(to.value); };
       draw();
     };
     if (T.home) go(); else call('teacherHome', A.code).then(function (r) { T.home = r; cput('home', r); go(); }).catch(fail);
+  }
+  /* #106 Book chapter homework: chapter → Basic / Advanced / Full (the same questions for everyone, book order) or By level
+     (built for each student when they start) → how many (5–50; a list caps it) → Publish. */
+  function bookForm(to) {
+    var box = $('#b-tree');
+    var have = cget('bookch');
+    if (!have) box.innerHTML = '<div class="spinner"></div>';
+    (have ? Promise.resolve(have) : call('bookChapterList', A.code)).then(function (r) {
+      cput('bookch', r);
+      var ch = r.chapters, sets = ['C', 'N', 'F', 'L'];
+      box.innerHTML = '<div class="t-form b-bkform"><label>Chapter<select id="b-ch" class="field">' + ch.map(function (c) {
+          var none = !c.n.C && !c.n.N && !c.n.F; return '<option value="' + c.no + '"' + (none ? ' disabled' : '') + '>Ch ' + c.no + ' · ' + esc(c.title) + (none ? ' (no homework)' : '') + '</option>'; }).join('') + '</select></label>' +
+        '<label>Set<select id="b-set" class="field">' + sets.map(function (k) { return '<option value="' + k + '">' + esc(r.sets[k]) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Questions<span class="b-bkn"><input id="b-bkn" type="number" class="field" min="' + r.min + '" max="' + r.max + '"><span class="muted" id="b-bkcap"></span></span></label></div>' +
+        '<p class="muted b-bknote" id="b-bknote"></p><p class="b-pub"><button type="button" class="btn-blue" id="b-bkpub">Publish</button></p>';
+      var chS = $('#b-ch'), setS = $('#b-set'), nI = $('#b-bkn'), ti = $('#b-title'), DN = { C: 'Basic', N: 'Advanced', F: 'Full', L: 'By level' };
+      var first = ch.filter(function (c) { return c.n.C || c.n.N || c.n.F; })[0]; if (first) chS.value = first.no;
+      var cur = function () { return ch.filter(function (c) { return String(c.no) === chS.value; })[0]; };
+      var sync = function (resetN) {
+        var c = cur(), k = setS.value, cap = k === 'L' ? r.max : Math.min(r.max, c.n[k] || 0);
+        $$('option', setS).forEach(function (o) { o.disabled = o.value !== 'L' && !(c.n[o.value]); });
+        if (setS.selectedOptions[0] && setS.selectedOptions[0].disabled) { setS.value = 'L'; k = 'L'; cap = r.max; }
+        if (resetN || !nI.value) nI.value = Math.min(r.default_n[k], cap);
+        nI.max = cap; nI.min = Math.min(r.min, cap); if (+nI.value > cap) nI.value = cap;
+        $('#b-bkcap').textContent = k === 'L' ? '' : 'of ' + (c.n[k] || 0) + ' in this list';
+        $('#b-bknote').textContent = k === 'L' ? 'Each student gets new questions at their own level for each skill of the chapter.' : 'Everyone gets the same questions, in book order (easy → hard).';
+        var auto = 'Ch ' + c.no + ' · ' + c.title + ' · ' + DN[k];
+        if (!ti.value || ti.value === ti.getAttribute('data-auto') || /^Homework – /.test(ti.value)) { ti.value = auto; ti.setAttribute('data-auto', auto); }
+      };
+      chS.onchange = function () { sync(true); }; setS.onchange = function () { sync(true); };
+      sync(true);
+      $('#b-bkpub').onclick = function () {
+        if (!to.value) { toast('Choose a student or a class.', 2500); return; }
+        var n = Math.round(+nI.value || 0);
+        var lo = Math.min(r.min, +nI.max);                                 // a list shorter than 5: all of it
+        if (n < lo || n > +nI.max) { toast('Questions: ' + lo + '–' + nI.max + '.', 2500); return; }
+        publishNow({ kind: 'book', target: to.value, title: ti.value, chapter: +chS.value, set: setS.value, n: n, available_from: $('#b-from').value, due: $('#b-due').value, n_hint: n }, 'Ch ' + chS.value + ' · ' + DN[setS.value]);
+      };
+    }).catch(function (e) { box.innerHTML = '<div class="empty">' + esc(X.errMsg(e)) + '</div>'; });
   }
   function loadTree(target) {
     var box = $('#b-tree'); $('#b-pick').innerHTML = '';
@@ -913,7 +974,8 @@
 
   /** Publish: the class screen opens at once on Assignments with the new one marked "Publishing…"; saved in the background. */
   function publishNow(a, what) {
-    var key = 'cv|' + a.target + '|', tmp = { assignment_id: 'tmp-' + Date.now(), title: a.title || 'New assignment', kind: a.kind === 'placement' || a.kind === 'module' ? a.kind : 'questions', form: a.form || '',
+    var key = 'cv|' + a.target + '|', tmp = { assignment_id: 'tmp-' + Date.now(), title: a.title || 'New assignment', kind: a.kind === 'placement' || a.kind === 'module' || a.kind === 'book' ? a.kind : 'questions', form: a.form || a.set || '',
+      mode_name: a.kind === 'book' ? ({ C: 'Basic', N: 'Advanced', F: 'Full', L: 'By level' })[a.set] || '' : '',
       n: (a.qids || []).length || a.n_hint || 0, available_from: a.available_from || '', due: a.due || '', status: 'publishing…', students: [] };
     var h = T.home || { classes: [], students: [] }, names = {}; h.students.forEach(function (x) { names[x.code] = x.name; });
     var cls = h.classes.filter(function (c) { return c.class_id === a.target; })[0];
@@ -942,7 +1004,7 @@
     T.asgs = r;
     var row = function (a, past) {
       return '<div class="t-arow' + (past ? ' past' : '') + '" data-aid="' + esc(a.assignment_id) + '"><div class="t-amain"><b>' + esc(a.title) + '</b><span class="muted">' + esc(a.who) + ' · ' + asgWhen(a) +
-        (a.kind === 'placement' ? ' · Placement' : a.kind === 'module' ? ' · Real-test module' : ' · ' + a.n + ' q') + (past ? ' · ' + esc(a.status) : '') + '</span></div><span class="t-adone" title="done / students">' + a.done + '/' + a.total + '</span>' +
+        (a.kind === 'placement' ? ' · Placement' : a.kind === 'module' ? ' · Real-test module' : a.kind === 'book' ? ' · Book chapter · ' + a.n + ' q' : ' · ' + a.n + ' q') + (past ? ' · ' + esc(a.status) : '') + '</span></div><span class="t-adone" title="done / students">' + a.done + '/' + a.total + '</span>' +
         (past ? '' : '<span class="t-abtns"><button type="button" class="t-sb" data-aedit="' + esc(a.assignment_id) + '">Edit</button><button type="button" class="t-sb" data-acancel="' + esc(a.assignment_id) + '">Cancel</button>' +
           (a.started ? '' : '<button type="button" class="t-sb t-del" data-adel="' + esc(a.assignment_id) + '">Delete</button>') + '</span>') + '</div>';
     };
@@ -976,7 +1038,7 @@
   }
   /** Edit: title · due · students; "Change questions" (the builder) only while nobody has started it. */
   function asgEdit(a) {
-    var r = T.asgs, canQ = !a.started && a.kind !== 'placement' && a.kind !== 'module';
+    var r = T.asgs, canQ = !a.started && a.kind !== 'placement' && a.kind !== 'module' && a.kind !== 'book';
     dialog('Edit "' + a.title + '"', '<label class="t-lab">Title<input class="field" name="title" maxlength="80" value="' + esc(a.title) + '"></label>' +
       '<label class="t-lab">Due<input class="field" type="date" name="due" value="' + esc(a.due) + '"></label>' +
       '<label class="t-lab">Students<select class="field" name="target">' + targetOpts(a.target) + '</select></label>' +

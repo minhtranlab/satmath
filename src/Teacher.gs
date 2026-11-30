@@ -257,10 +257,10 @@ function classView(code, target, scope, fresh) {
 }
 function assignmentInfo_(a, names) {
   var mem = targetMembers_(a), sets = readTable_('Sets').rows.filter(function (s) { return String(s.assignment_id) === String(a.assignment_id); });
-  var pl = String(a.kind) === 'placement', md = String(a.kind) === MOD_KIND, mode = md ? modModeOf_(a) : '';
+  var pl = String(a.kind) === 'placement', md = String(a.kind) === MOD_KIND, mode = md ? modModeOf_(a) : '', bk = bookSpec_(a);
   return { assignment_id: String(a.assignment_id), title: String(a.title), target_type: String(a.target_type), target_id: String(a.target_id),
-           kind: pl ? 'placement' : md ? MOD_KIND : 'questions', form: pl ? String(a.form || 'auto') : mode, mode_name: md ? MOD_NAMES_[mode] : '',
-           n: pl ? 0 : md ? (mode === 'FULL' ? 44 : 22) : setQids_(a).length, available_from: fmtDay_(a.available_from), due: fmtDay_(a.due), status: String(a.status),
+           kind: pl ? 'placement' : md ? MOD_KIND : bk ? 'book' : 'questions', form: pl ? String(a.form || 'auto') : bk ? bk.set : mode, mode_name: md ? MOD_NAMES_[mode] : bk ? BOOK_SET_NAMES_[bk.set] || '' : '',
+           n: pl ? 0 : md ? (mode === 'FULL' ? 44 : 22) : bk && bk.set === 'L' ? bk.n : setQids_(a).length, available_from: fmtDay_(a.available_from), due: fmtDay_(a.due), status: String(a.status),
            students: mem.map(function (c) {
              if (md) {                                                   // #101 done = the whole test is in (both modules of a full one)
                var ms = sets.filter(function (x) { return normCode_(x.student_code) === c && String(x.status) !== 'abandoned'; }), fin = ms.filter(isFinished_);
@@ -572,8 +572,10 @@ function publishAssignment(code, a) {
   requireTeacher_(code);
   var T = resolveTarget_(a && a.target);
   if (T.kind === 'all') throw new Error('FORM: Choose a student or a class.');
-  var pl = String(a.kind || '') === 'placement', md = String(a.kind || '') === MOD_KIND, qids = [], form = '';
-  if (md) {                                                          // #101 real-test module: built per student when they start
+  var pl = String(a.kind || '') === 'placement', md = String(a.kind || '') === MOD_KIND, bk = String(a.kind || '') === 'book', qids = [], form = '', bs = null;
+  if (bk) {                                                          // #106 book chapter homework: a preset list, or By level (built per student)
+    bs = bookPublishSpec_(a); qids = bs.qids; form = bs.set;
+  } else if (md) {                                                          // #101 real-test module: built per student when they start
     form = String(a.form || 'M1').toUpperCase(); if (!MOD_NAMES_[form]) throw new Error('FORM: Choose Module 1, Module 2 easier, Module 2 harder or the full test.');
   } else if (pl) {
     form = String(a.form || 'auto').toUpperCase(); if (['A', 'B', 'AUTO'].indexOf(form) < 0) form = 'AUTO';
@@ -589,17 +591,17 @@ function publishAssignment(code, a) {
     qids = (a.qids || []).map(String).filter(function (q, i, arr) { return known[q] && arr.indexOf(q) === i; });
     if (!qids.length) throw new Error('FORM: Pick the questions first.');
   }
-  var title = String(a.title || '').trim().slice(0, 80) || (pl ? PL_TITLE : md ? 'Real-test module' : 'Homework – ' + fmtDate_(new Date(), 'd MMM'));
+  var title = String(a.title || '').trim().slice(0, 80) || (bk ? bs.title : pl ? PL_TITLE : md ? 'Real-test module' : 'Homework – ' + fmtDate_(new Date(), 'd MMM'));
   var from = /^\d{4}-\d{2}-\d{2}$/.test(String(a.available_from || '')) ? a.available_from : fmtDate_(new Date(), 'yyyy-MM-dd');
   var due = /^\d{4}-\d{2}-\d{2}$/.test(String(a.due || '')) ? a.due : '';
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var day = fmtDate_(new Date(), 'yyyyMMdd'), n = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id).indexOf('A-' + day + '-') === 0; }).length;
     var id = 'A-' + day + '-' + (n + 1);
-    appendObjects_('Assignments', [{ assignment_id: id, title: title, target_type: T.kind, target_id: T.id, topics: pl || md ? '' : txt_(JSON.stringify(a.topics || [])),
+    appendObjects_('Assignments', [{ assignment_id: id, title: title, target_type: T.kind, target_id: T.id, topics: pl || md ? '' : txt_(JSON.stringify(bk ? bs.topics : a.topics || [])),
       qids: qids.join(','), available_from: txt_(from), due: txt_(due), status: a.draft ? 'draft' : 'published', created_at: nowIso_(), created_in: 'app',
-      kind: pl ? 'placement' : md ? MOD_KIND : '', form: md ? form : pl ? form.toLowerCase() === 'auto' ? 'auto' : form : '' }]);
-    return { ok: true, assignment_id: id, n: qids.length, placement: pl, module: md };
+      kind: bk ? 'book' : pl ? 'placement' : md ? MOD_KIND : '', form: bk || md ? form : pl ? form.toLowerCase() === 'auto' ? 'auto' : form : '' }]);
+    return { ok: true, assignment_id: id, n: bk ? bs.n : qids.length, placement: pl, module: md, book: bk, title: title };
   } finally { lock.releaseLock(); }
 }
 function closeAssignment(code, aid, reopen) {
@@ -665,6 +667,7 @@ function editAssignment(code, aid, f) {
       if (started) throw new Error('FORM: Someone has started it: the questions can no longer change.');
       if (String(a.kind) === 'placement') throw new Error('FORM: A placement test has no question list.');
       if (String(a.kind) === MOD_KIND) throw new Error('FORM: A real-test module is built for each student when they start it.');
+      if (String(a.kind) === 'book') throw new Error('FORM: A book chapter homework keeps its list: cancel it and assign another set.');
       var q = (f.qids || []).map(String).filter(String); if (!q.length) throw new Error('FORM: No questions.');
       up.qids = q.join(','); if (f.topics) up.topics = txt_(JSON.stringify(f.topics));
     }
@@ -704,7 +707,7 @@ function assignmentsFor_(c, sets) {
     }
     var s = sets.filter(function (x) { return String(x.assignment_id) === String(a.assignment_id); })[0];
     if (s && isFinished_(s)) return null;
-    var stt = s ? parseState_(s) || {} : {}, ps = (stt.parts || {})[SET_PART] || {}, nAns = Object.keys(ps.ans || {}).length, n = setQids_(a).length;
+    var bkS = bookSpec_(a), stt = s ? parseState_(s) || {} : {}, ps = (stt.parts || {})[SET_PART] || {}, nAns = Object.keys(ps.ans || {}).length, n = s ? setQids_(s).length : bkS && bkS.set === 'L' ? bkS.n : setQids_(a).length;
     var due = fmtDay_(a.due), when = 'from ' + dayStr_(fmtDay_(a.available_from)) + (due ? ' · due ' + dayStr_(due, true) : '');
     if (String(a.kind) === 'placement') return { assignment_id: String(a.assignment_id), title: String(a.title), placement: true, n: 0, when: when, due: due ? dayStr_(due, true) : '',
       set_id: s ? String(s.set_id) : '', answered: s ? Math.max(0, (Number(s.n) || 1) - 1) : 0 };
@@ -712,6 +715,7 @@ function assignmentsFor_(c, sets) {
     var tp = []; try { tp = JSON.parse(String(a.topics || '[]')) || []; } catch (e) {}
     var sk = [], df = {};
     tp.forEach(function (t) { var nm = skillName_(t.code); if (nm && sk.indexOf(nm) < 0) sk.push(nm); String(t.diffs || '').toUpperCase().split(/[^EMH]+/).forEach(function (d) { if (d) df[d] = 1; }); });
+    if (bkS) sk = [];                                                 // #106 the title already names the chapter + set
     return { assignment_id: String(a.assignment_id), title: String(a.title), n: n, when: when, set_id: s ? String(s.set_id) : '', answered: nAns,
              due: due ? dayStr_(due, true) : '', skills: sk.slice(0, 3), more_skills: Math.max(0, sk.length - 3), diffs: ['E', 'M', 'H'].filter(function (d) { return df[d]; }).join(',') };
   }).filter(Boolean);
@@ -731,7 +735,11 @@ function startAssignmentCore_(code, aid) {
     var have = readTable_('Sets').rows.filter(function (s) { return normCode_(s.student_code) === c && String(s.assignment_id) === String(aid); })[0];
     if (have) return { ok: true, set_id: String(have.set_id), resumed: true, done: isFinished_(have) };
     if (String(a.kind) === 'placement') return startPlacement_(a, c);
-    var setId = newSetId_(c), q = setQids_(a);
+    var setId = newSetId_(c), q = setQids_(a), bk = bookSpec_(a);
+    if (bk && bk.set === 'L') {                                       // #106 By level: built now for this student
+      q = bookByLevel_(c, bk.chapter, bk.n, setId);
+      if (!q.length) throw new Error('FORM: No new questions left for you in this chapter. Tell your teacher.');
+    }
     appendObjects_('Sets', [{ set_id: setId, student_code: c, kind: 'assignment', assignment_id: String(aid), skill: '', n: q.length, qids: q.join(','),
                               created_at: nowIso_(), status: 'in_progress', events_saved: 0, last_saved_at: nowIso_() }]);
     return { ok: true, set_id: setId, n: q.length };

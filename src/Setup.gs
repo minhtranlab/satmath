@@ -32,6 +32,8 @@ var TABS_ = [
                'score_lo', 'score_hi', 'score_mid', 'built_at', 'finished_at']],
   ['Item_Forms', ['qid', 'form', 'fig', 'words']],
   ['Teacher_Sessions', ['session_id', 'student_code', 'skills', 'start_level', 'level_now', 'status', 'current_qid', 'next_qid', 'good_streak', 'created_at', 'ended_at', 'revealed_qid', 'plan']],
+  ['Book_Chapters', ['no', 'title', 'subskills_main', 'subskills_secondary', 'n_basic', 'n_advanced', 'n_full', 'version']],
+  ['Book_Homework', ['chapter', 'set', 'order', 'code', 'sub_skill', 'level']],
   ['Gridin_Keys', ['qid', 'code', 'batch', 'key', 'accepted', 'problem', 'show_answer', 'checked_at']],
   ['Gridin_Regrade', ['student', 'kind', 'qid', 'code', 'submitted_at', 'what', 'answer', 'was', 'now', 'applied']],
   ['Skill_Summary', ['student_code', 'skill', 'subskill', 'n_seen', 'n_try1', 'n_try1_right', 'try1_pct', 'best_pct', 'last5_pct',
