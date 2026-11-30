@@ -88,5 +88,23 @@ function resultCore_(s, rows, asTeacher, mp) {
     v.review_summary = { cleared: clean, still: n - clean };
   }
   if (asTeacher) { v.teacher = true; v.student = st ? String(st.name || '') : String(s.student_code); v.student_code = normCode_(s.student_code); v.pace = paceOf_(rows); }
+  if (pwt) v.pwt = pwtSummary_(s, rows, asTeacher);                   // #114 the session summary: each question with the answers
   return v;
+}
+/** #114 Practise with teacher summary: right / wrong on the first try, each question with the student's answers (try by try) and
+ *  right / wrong / fixed, the time — like the assignment result; no SAT score. Codes for the teacher only. */
+function pwtSummary_(s, rows, asTeacher) {
+  var tr = {}; readTable_('Tries').rows.forEach(function (t) { if (String(t.set_id) === String(s.set_id)) (tr[String(t.qid)] = tr[String(t.qid)] || []).push(t); });
+  var qc = {}; if (asTeacher) questionRows_().forEach(function (r) { qc[String(r.qid)] = clean_(r.code); });
+  var right = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length, secs = 0;
+  var qs = rows.map(function (r) {
+    var ts = (tr[String(r.qid)] || []).sort(function (a, b) { return Number(a.try_no) - Number(b.try_no); }).map(function (t) { return { a: clean_(t.answer), ok: Number(t.correct) === 1 }; });
+    if (!ts.length && clean_(r.try1_answer)) ts = [{ a: clean_(r.try1_answer), ok: Number(r.try1_correct) === 1 }];
+    var st = Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : !ts.length ? 'blank' : 'wrong';
+    var t = Number(r.time_total_sec) || 0; secs += t;
+    var o = { no: Number(r.order), qid: String(r.qid), skill: skillName_(clean_(r.skill)) || clean_(r.skill), sub: subskillName_(clean_(r.subskill)) || '', tries: ts, status: st, t: Math.round(t) };
+    if (asTeacher) o.code = qc[String(r.qid)] || '';
+    return o;
+  });
+  return { right: right, wrong: rows.length - right, n: rows.length, time_min: Number(s.time_used_min) || Math.round(secs / 6) / 10, questions: qs };
 }

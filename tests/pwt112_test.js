@@ -1,7 +1,6 @@
-// #112 Practise with teacher v2: Next only after RIGHT or the teacher's "Show answer to student"; MCQ no lock (keep trying);
-// ONLY the first try counts (result, Best = First Try, skills, the session level rule); the key reaches the student only after
-// the reveal, only for that question; the student page notices the reveal by a ≈3 s check of the script CACHE (never the
-// Sheet; paused while the tab is hidden; stops at the end); "Up next" = the 3 the app plans, skill / level / Swap per slot.
+// #112 Practise with teacher v2 (as kept by #114 v3): Next only after the student's own RIGHT answer; MCQ no lock (keep
+// trying); ONLY the first try counts (result, Best = First Try, skills, the session level rule); "Up next" = the 3 the app plans,
+// skill / level / Swap per slot. (#112's "Show answer to student" + the 3 s check were removed by #114 — see pwt114_test.js.)
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;
 const T = 'TEACH-FX-9';
 
@@ -22,32 +21,12 @@ console.log('[server]');
   G.fresh(); const nx = G.call('pwtNext', ['FX-T01', s1.session_id]);
   check(nx.ok === false && /right first/.test(nx.msg), 'Next before right / reveal → refused');
   G.fresh(); o = G.call('pwtOpen', ['FX-T01', s1.session_id]); all.push(JSON.stringify(o));
-  G.fresh(); const pl0 = G.call('pwtPoll', ['FX-T01', s1.session_id]); all.push(JSON.stringify(pl0));
-  check(!all.some(x => /"key"|"keys"|"accepted"|rationale|"fk"/.test(x)), 'no key (not even encoded) in ' + all.length + ' student payloads before the reveal');
-  // the poll reads the cache only: empty the Teacher_Sessions rows → the poll still answers
-  const TS = G.sheets.Teacher_Sessions.rows, keep = TS.splice(1);
-  G.fresh(); const pc = G.call('pwtPoll', ['FX-T01', s1.session_id]);
-  TS.push(...keep); G.fresh();
-  check(pc.ok && pc.qid === q.qid && pc.revealed === false && pc.ended === false, 'poll = the script cache only (works with the Sheet rows gone): {qid, revealed, ended}');
-  check(G.call('pwtPoll', ['FX-T03', s1.session_id]).none === true, 'another student\'s code → nothing');
-  // reveal
-  G.fresh(); G.call('pwtReveal', [T, s1.session_id]);
-  G.fresh(); const pl1 = G.call('pwtPoll', ['FX-T01', s1.session_id]);
-  check(pl1.revealed === true && pl1.qid === q.qid && !/"key"/.test(JSON.stringify(pl1)), 'teacher "Show answer to student" → the poll says revealed (no key in the poll)');
-  G.fresh(); o = G.call('pwtOpen', ['FX-T01', s1.session_id]);
-  const oq = o.questions[0];
-  check(oq.reveal && oq.reveal.key.join() === keyOf(q.qid) && oq.can_next && oq.status === 'revealed', 'after the reveal: this question\'s key (+ explanation field) for the student, Next allowed');
-  G.fresh(); let rr = G.table('Responses').find(r => r.set_id === s1.session_id && r.qid === q.qid);
-  check(String(rr.try1_correct) === '0' && /REVEALED/.test(rr.flags), 'first try stays wrong; the row is flagged REVEALED');
+  check(!all.some(x => /"key"|"keys"|"accepted"|rationale/.test(x)), 'no plain key in ' + all.length + ' student payloads (only the encoded one, #114)');
+  G.fresh(); const cl = G.call('pwtCheck', ['FX-T01', s1.session_id, q.qid, keyOf(q.qid), 10]);
+  check(cl.correct && cl.status === 'fixed' && cl.can_next, 'then right → fixed (no credit), Next allowed');
   G.fresh(); o = G.call('pwtNext', ['FX-T01', s1.session_id]);
-  check(o.questions && o.questions[0].qid !== q.qid && !/"key"|"keys"|rationale/.test(JSON.stringify(o)), 'Next → a new question, no key again');
-  // reveal before any answer = a blank wrong first try
-  const q2 = o.questions[0];
-  G.fresh(); G.call('pwtReveal', [T, s1.session_id]);
-  G.fresh(); rr = G.table('Responses').find(r => r.set_id === s1.session_id && r.qid === q2.qid);
-  check(rr && String(rr.try1_correct) === '0' && rr.profile === 'BLANK' && /REVEALED/.test(rr.flags), 'reveal before any answer → counted as a wrong (blank) first try');
-  G.fresh(); const cl = G.call('pwtCheck', ['FX-T01', s1.session_id, q2.qid, keyOf(q2.qid), 10]);
-  check(cl.correct && cl.status === 'fixed', 'after the reveal the student can still enter it (fixed, no credit)');
+  check(o.questions && o.questions[0].qid !== q.qid, 'Next → a new question');
+  { const q2 = o.questions[0]; G.fresh(); G.call('pwtCheck', ['FX-T01', s1.session_id, q2.qid, keyOf(q2.qid), 20]); }
   // Up next
   G.fresh(); let L = G.call('pwtLive', [T, s1.session_id]);
   check(L.live.upnext && L.live.upnext.length >= 1 && L.live.upnext.length <= 3 && L.live.upnext.every(x => x.code && x.skill && /^[EMH]$/.test(x.level) && !('key' in x)), 'Live: Up next = ' + L.live.upnext.map(x => x.code + ' ' + x.level).join(', ') + ' (skill · level · code, no answer)');
@@ -67,7 +46,6 @@ console.log('[server]');
   check(res.best.right === first && res.first_try.right === first && +set.best_score === first, 'result: Best = First Try = ' + first + ' (later right answers give no credit)');
   const skR = res.groups.reduce((a, g) => a + g.rows.reduce((b, k) => b + k.right, 0), 0);
   check(skR === first, 'results by skill count first tries only (' + skR + ')');
-  G.fresh(); check(G.call('pwtPoll', ['FX-T01', s1.session_id]).ended === true, 'after End the poll says ended (the page stops checking)');
   // practice outside sessions unchanged
   G.fresh(); const sp = G.call('startPractice', ['FX-T03', 'H.B', 5]); G.fresh(); const t = G.call('getSet', ['FX-T03', sp.set_id, {}]);
   const ans = {}; t.questions.forEach(x => { ans[x.qid] = x.type === 'spr' ? '999' : (keyOf(x.qid) === 'A' ? 'B' : 'A'); });
@@ -82,7 +60,7 @@ console.log('[server]');
 (async () => {
   const E = await H.setup(); const G = () => E.st.gas;
   try {
-    console.log('[browser: reveal reaches the student by itself; Up next in the Live strip]');
+    console.log('[browser: no lock, right before Next; Up next in the Live strip]');
     const t = (await E.newPage('desktop1280')).page, s = (await E.newPage('ipad')).page;
     G().fresh(); const st = G().call('pwtStart', [T, 'FX-T01', ['H.B'], 'M']); const sid = st.session_id;
     await H.login(s, E.url, 'FX-T01'); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go');
@@ -95,30 +73,11 @@ console.log('[server]');
     }
     check(!!(await s.$('#btn-check')) && !(await s.$('#btn-pwt-next')) && !/Locked/.test(await s.$eval('#view-bar', e => e.innerText)), tries.length + ' wrong tries → still Check, no Next, no lock');
     check(await s.$eval('#scr-test .q.on .q-ask', e => getComputedStyle(e).display) === 'none', 'no Ask teacher button in a session');
-    await shot(s, 'pwt112_student_wrong');
     // teacher
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
     await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-pwt[data-live]');
     await t.click('#t-p-pwt'); await t.waitForSelector('#scr-test.going #go-live');
-    check(!!(await t.$('#gl-rev')) && (await t.$$('#gl-up .gl-slot')).length >= 1, 'Live strip: "Show answer to student" + Up next (' + (await t.$$('#gl-up .gl-slot')).length + ' slots)');
-    await shot(t, 'pwt112_live_upnext');
-    const p0 = await s.evaluate(() => SMLX.pwtPollStats()), tp0 = Date.now();
-    await t.click('#gl-rev'); await t.waitForSelector('#go-live .gl-rev');
-    const tR = Date.now();
-    await s.waitForSelector('#pwt-key', { timeout: 8000 });
-    const dt = Date.now() - tR;
-    check(new RegExp(key).test(await s.$eval('#pwt-key', e => e.innerText)) && !!(await s.$('#btn-pwt-next')), 'the student sees "Correct answer: ' + key + '" + Next by itself in ' + (dt / 1000).toFixed(1) + ' s (no tap)');
-    if (mcq) check(await s.$eval('#scr-test .q.on .ch-row[data-l="' + key + '"] .ch', e => e.classList.contains('rv-key')), 'the right choice is marked');
-    await shot(s, 'pwt112_student_revealed');
-    const pA = await s.evaluate(() => SMLX.pwtPollStats()), tA = Date.now(); await sleep(18000);
-    const p1 = await s.evaluate(() => SMLX.pwtPollStats()), tp1 = Date.now();
-    const perMin = Math.round((p1.n - pA.n) / ((tp1 - tA) / 60000));
-    check(perMin >= 16 && perMin <= 23, 'the check runs ≈ every 3 s: ' + perMin + ' calls/min while visible');
-    // hidden tab → paused
-    await s.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); });
-    const h0 = (await s.evaluate(() => SMLX.pwtPollStats())).n; await sleep(6500); const h1 = (await s.evaluate(() => SMLX.pwtPollStats())).n;
-    check(h1 === h0, 'tab hidden → no calls (' + h0 + ' → ' + h1 + ')');
-    await s.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); });
+    check((await t.$$('#gl-up .gl-slot')).length >= 1, 'Live strip: Up next (' + (await t.$$('#gl-up .gl-slot')).length + ' slots)');
     // Up next: change slot 1 level + Swap, then the student gets slot 1
     await t.selectOption('[data-uplv="0"]', 'E'); await t.waitForFunction(() => /Easy/.test(document.querySelector('[data-uplv="0"]').selectedOptions[0].textContent)); await sleep(400);
     const c1 = await t.$eval('[data-up="0"] .gl-code', e => e.textContent);
@@ -128,18 +87,13 @@ console.log('[server]');
     G().fresh(); const plan = JSON.parse(G().table('Teacher_Sessions').find(r => r.session_id === sid).plan || '[]');
     const pcode = G().ctx.questionRows_().find(r => r.qid === plan[0].qid).code;
     check(pcode === c2 && plan[0].fixed, 'the server keeps the edited slot (' + pcode + ', fixed)');
-    await shot(t, 'pwt112_upnext_edited');
+    // the student gets it right → Next → the edited slot
+    if (mcq) await s.click('#scr-test .q.on .ch-row[data-l="' + key + '"] .ch'); else await s.fill('#scr-test .q.on .spr-in', key);
+    await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
     await s.click('#btn-pwt-next'); await s.waitForFunction(() => /Q2/.test(document.querySelector('#view-bar').innerText));
     G().fresh(); const cur2 = G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid;
-    check(G().ctx.questionRows_().find(r => r.qid === cur2).code === c2, 'student Next → the edited Up next question (' + c2 + ')');
-    check(!(await s.$('#pwt-key')), 'the new question: no answer shown');
-    // end: the page stops checking
-    G().fresh(); G().call('pwtEnd', [T, sid]); await sleep(3800);
-    const e0 = await s.evaluate(() => SMLX.pwtPollStats()); await sleep(3500); const e1 = await s.evaluate(() => SMLX.pwtPollStats());
-    check(!e1.on && e1.n === e0.n, 'after End the page stops checking');
-    const studentCalls = E.st.rpcLog.filter(r => /^pwt(Open|Next|Check|Poll|Typing)$/.test(r.fn));
-    const before = studentCalls.filter(r => !/"reveal"/.test(r.res));
-    check(!before.some(r => /"key"|"keys"|rationale/.test(r.res)), 'no key in ' + before.length + ' student payloads outside the revealed one');
+    check(G().ctx.questionRows_().find(r => r.qid === cur2).code === c2, 'student Next (after the right answer) → the edited Up next question (' + c2 + ')');
+    G().fresh(); G().call('pwtEnd', [T, sid]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close();

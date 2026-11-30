@@ -1,7 +1,7 @@
 // #110 Practise with teacher: session create / end, scope pick (skills or Random — all skills), start level exactly, the
 // Practice rule per 5 first tries, Assign next (code or skill + level), Live read on Refresh only (typing in the script cache,
 // not the Sheet), tries / credit like Practice + Fix, answers = normal Responses / Tries with the session id, the end = a
-// submitted set (normal result), keys never in a student payload except the open item's encoded key.
+// submitted set (normal result), keys never in a student payload except the open item's encoded key (#114: back again).
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;
 const T = 'TEACH-FX-9';
 
@@ -21,7 +21,7 @@ console.log('[server]');
   const lvlOf = qid => String(X.libQuestions_([qid])[0].tags.difficulty);
   check(o.questions.length === 1 && lvlOf(o.questions[0].qid) === 'H' && X.libQuestions_([o.questions[0].qid])[0].tags.skill === 'H.B', 'first question: in the scope (H.B) at exactly the start level (Hard)');
   const str = JSON.stringify(o);
-  check(!/"key"|"accepted"|rationale|"keys"/.test(str) && !o.fk, 'student payload: no key at all (#112: not even encoded, until the teacher shows it)');
+  check(!/"key"|"accepted"|rationale|"keys"/.test(str) && o.fk && o.fk.qid === o.questions[0].qid && typeof o.fk.k === 'string', 'student payload: no plain key; only the open question\'s encoded key (#114: back, Check is instant)');
   G.fresh(); const again = G.call('pwtOpen', ['FX-T01', s1.session_id]);
   check(again.questions[0].qid === o.questions[0].qid, 'opening again → the same open question');
   G.fresh(); check(G.call('pwtNext', ['FX-T01', s1.session_id]).ok === false, 'Next before a try → "Answer this question first."');

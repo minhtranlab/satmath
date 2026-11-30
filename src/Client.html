@@ -345,6 +345,7 @@
         pb.onclick = function () { openPwt(r.pwt.session_id); };
         pc.appendChild(pb); box.appendChild(el('section', { class: 'hz-next pwt-row' })).appendChild(pc);
       }
+      pwtAfterReload(r);                                                   // #114 the teacher ended it while the page was away
       var asgs = r.assignments || [], top = el('section', { class: 'hz-next', id: 'assigned-row' });
       if (asgs.length) top.appendChild(focusCard(asgs[0]));
       else top.appendChild(el('article', { class: 'hz-focus none', id: 'assigned' }, '<div><p class="hz-eyebrow">Assigned by your teacher</p><p class="sm-empty">No assignment right now.</p></div>'));
@@ -1745,6 +1746,7 @@
     var teacher = !!res.teacher;
     var h = brandBar('res-home', teacher ? 'Back to students' : 'Back to home') + '<div class="page res-page">';
     h += '<h1>' + (teacher ? esc(res.student) + ' — Results' : 'Your Results') + '</h1>';
+    if (res.first_try && res.pwt) { renderPwtSummary(res, h, teacher); return; }   // #114 Practise with teacher: the session summary
     if (res.first_try) { // SAT Math Lib: First Try + Best Score, never a key
       h += '<p class="lead res-meta">' + esc(res.title || '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>' + (res.module ? modHeaderHtml(res) : '') +
         '<div class="sm-scores"><div class="sm-score" id="score-first"><div class="k">First Try</div><div class="v">' + res.first_try.right + '<small>/' + res.first_try.n + '</small></div><div class="s">right the first time</div></div>' +
@@ -1763,6 +1765,29 @@
       return;
     }
     return renderResultBody(res, h + '<p class="lead res-meta">' + esc(res.title || '') + (res.attempt ? ' · Attempt ' + res.attempt : '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>', teacher, true);
+  }
+  /** #114 the summary of a Practise-with-teacher session (student after End, and the teacher): right / wrong on the first try,
+   *  the time, each question with the answers try by try and right / wrong / fixed, results by skill; no SAT score. */
+  function renderPwtSummary(res, h, teacher) {
+    var P = res.pwt, ended = !teacher && A.pwtEndMsg === res.session_id;
+    h += '<p class="lead res-meta">' + esc(res.title || '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>' +
+      (ended ? '<p class="res-pwt-end" id="pwt-ended">Your teacher ended the session.</p>' : '') +
+      '<div class="sm-scores"><div class="sm-score" id="score-first"><div class="k">Right</div><div class="v">' + P.right + '<small>/' + P.n + '</small></div><div class="s">right on the first try</div></div>' +
+      '<div class="sm-score wrong" id="score-wrong"><div class="k">Wrong</div><div class="v">' + P.wrong + '<small>/' + P.n + '</small></div><div class="s">wrong on the first try</div></div></div>' +
+      '<p class="t-pace" id="pwt-time">Time <b>' + P.time_min + ' min</b>' + (teacher && res.pace ? ' · ' + awayLine(res.pace.away_n, res.pace.away_sec, res.pace.away_at) : '') + '</p>' +
+      '<p class="muted">Only the first try counts. A question fixed later shows as fixed.</p>';
+    var stTxt = { right: '✓ Right', fixed: '✓ Fixed', wrong: '✗ Wrong', blank: 'Blank' };
+    h += '<h2 class="res-h">Questions</h2><div class="pwt-qs-wrap"><table class="pwt-qs" id="pwt-qs"><thead><tr><th>Q</th>' + (teacher ? '<th>Code</th>' : '') + '<th>Skill</th><th>' + (teacher ? 'Answers' : 'Your answers') + '</th><th>Result</th><th>Time</th></tr></thead><tbody>' +
+      P.questions.map(function (q) {
+        var tr = q.tries.length ? q.tries.map(function (t) { return esc(t.a || '–') + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' → ') : '<span class="muted">—</span>';
+        return '<tr data-q="' + q.no + '"><td><button type="button" class="hz-link" data-qid="' + esc(q.qid) + '">Q' + q.no + '</button></td>' + (teacher ? '<td class="mono">' + esc(q.code || '') + '</td>' : '') +
+          '<td>' + esc(q.sub || q.skill) + '</td><td>' + tr + '</td><td class="st-' + q.status + '">' + stTxt[q.status] + '</td><td>' + mmss(q.t) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var fx = res.fix || {};                                              // as before (#110): Fix later stays possible, it gives no credit
+    if (!teacher && fx.open) h += '<div class="sm-fix"><button class="btn-blue" id="btn-fix" type="button">Fix wrong answers (' + fx.open + ')</button><span>Fixing later gives no credit here.</span></div>';
+    res.valid = true; res.sat = false; res.practise = [];
+    renderResultBody(res, h, teacher);
+    var bf = $('#btn-fix'); if (bf) bf.onclick = function () { openFix(res.session_id); };
   }
   function renderResultBody(res, h, teacher, legacy) {
     var b = $('#result-body');
@@ -1951,11 +1976,22 @@
     call('pwtOpen', A.code, sid).then(function (d) { pwtShowQ(sid, d); }).catch(function (e) { toast(errMsg(e), 4000); pwtHome(); });
   }
   function pwtHome() { exitViewer(true); }
+  /* #114 nothing is live on the student's side: the end shows at the next action (Check / Next / reload) with the summary */
+  var PWT_SID_KEY = 'sml_pwt_sid';
+  function pwtRemember(sid) { try { if (sid) localStorage.setItem(PWT_SID_KEY, A.code + '|' + sid); else localStorage.removeItem(PWT_SID_KEY); } catch (e) {} }
+  function pwtRemembered() { try { var v = String(localStorage.getItem(PWT_SID_KEY) || '').split('|'); return v[0] === A.code ? v[1] || '' : ''; } catch (e) { return ''; } }
+  function pwtAfterReload(r) {
+    var sid = pwtRemembered(); if (!sid || (r.pwt && r.pwt.session_id === sid) || A.pwtChecking === sid) return;
+    A.pwtChecking = sid;
+    call('pwtStatus', A.code, sid).then(function (x) { A.pwtChecking = ''; if (x && x.ended) pwtEnded(x); else if (!x || !x.live) pwtRemember(''); })
+      .catch(function () { A.pwtChecking = ''; pwtRemember(''); });
+  }
   function pwtEnded(r) {
-    pwtPollStop();
+    pwtRemember('');
     $('#scr-test').classList.remove('pwt'); try { penSet(false); penRemove(); } catch (e) {}
     VW = null; A.view = null; A.st = null; A.test = null; built = null; $('#scr-test').classList.remove('viewing', 'fixing');
-    if (r && r.submitted) openResult(r.session_id); else { A.homeAt = 0; showHome(); }
+    if (r && r.submitted) { A.pwtEndMsg = r.by_teacher ? r.session_id : ''; A.homeAt = 0; openResult(r.session_id); }
+    else { A.homeAt = 0; showHome(); if (r && r.by_teacher) toast('Your teacher ended the session.', 3500); }
   }
   function pwtShowQ(sid, d) {
     if (d.ended) { pwtEnded(d); return; }
@@ -1964,7 +2000,7 @@
     A.viewBack = pwtHome;
     startViewer(d, sid, false, q.qid, true);
     VW.pwt = d.pwt || {}; VW.pwtSid = sid;
-    pwtPollStart();
+    pwtRemember(sid);
     $('#scr-test').classList.add('pwt');
     $('#tb-title').textContent = 'Practise with teacher';
     $('#btn-view-back').textContent = 'Home';
@@ -1974,54 +2010,23 @@
     if (PEN.qid !== q.qid) penNewQuestion(q.qid);
     VW.t0[q.qid] = VW.t0[q.qid] || Date.now();
     var state = q.status === 'right' ? '<span class="rv-st right">✓ Right</span>' : q.status === 'fixed' ? '<span class="rv-st right">✓ Fixed</span>' :
-                q.status === 'revealed' ? '<span class="rv-st wrong">Answer shown</span>' :
+                q.status === 'skipped' ? '<span class="rv-st pwt-skip">Your teacher skipped this question.</span>' :
                 '<span class="muted">Try ' + ((q.n_tries || 0) + 1) + '</span>';
     var msg = q.status === 'open' ? (VW.msg[q.qid] || '') : '';
-    var can = q.can_next || q.status === 'right' || q.status === 'fixed' || !!q.reveal;   // #112 right (or shown by the teacher) before Next
+    var can = q.status === 'right' || q.status === 'fixed' || q.status === 'skipped';   // #114 only the student's own right answer (or the teacher's skip)
     bar.innerHTML = '<span><b>' + esc(q.label || '') + '</b></span>' + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
-      (q.reveal ? '<span class="go-key" id="pwt-key">Correct answer: <b>' + esc((q.reveal.key || []).join(' or ')) + '</b></span>' : '') +
-      (q.status === 'open' || q.status === 'revealed' ? '<button type="button" class="btn-' + (can ? 'outline' : 'blue') + '" id="btn-check">Check</button>' : '') +
+      (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check">Check</button>' : '') +
       (can ? '<button type="button" class="btn-blue" id="btn-pwt-next">Next question</button>' : '') +
       '<span class="muted fix-best">First try: <b id="pwt-ft">' + (P.right || 0) + '/' + (P.answered || 0) + '</b></span>';
     var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
     var nb = $('#btn-pwt-next'); if (nb) nb.onclick = function () { pwtNextQ(nb); };
-    pwtRevealShow(q);
   }
-  /** #112 the teacher's "Show answer to student": the key on the choice + the CB explanation under the question. */
-  function pwtRevealShow(q) {
-    var box = qBox(q.qid); if (!box || !q.reveal) return;
-    var keys = (q.reveal.keys || []).map(function (k) { return String(k).toUpperCase(); });
-    $$('.ch-row', box).forEach(function (row) { var c = $('.ch', row); if (c) c.classList.toggle('rv-key', keys.indexOf(row.getAttribute('data-l')) >= 0); });
-    if (q.reveal.rationale_html && !$('.pwt-rat', box)) {
-      var host = $('.q-side', box) || box, d = el('div', { class: 'pwt-rat' }, '<h4>Explanation</h4>' + q.reveal.rationale_html);
-      host.appendChild(d); try { typeset(d); } catch (e) {}
-    }
+  /** #114 the teacher skipped the open question (key problem): no try is kept, Next opens. */
+  function pwtSkipped(q, r) {
+    if (r.pwt) { VW.pwt.answered = r.pwt.answered; VW.pwt.right = r.pwt.right; }
+    q.status = 'skipped'; q.can_next = true; VW.msg[q.qid] = ''; delete pst().ans[q.qid]; pst().elim[q.qid] = []; q.tried = [];
+    if (curQ() && curQ().qid === q.qid) { refreshQ(q.qid); var sp = $('.spr-in', qBox(q.qid)); if (sp) sp.readOnly = true; fixBar(q); }
   }
-  /* #112 the student page checks the session every ≈3 s (script cache only; paused while the tab is hidden; stops when the
-     session ends or the student leaves it): the teacher's "Show answer to student" appears without pressing anything. */
-  var PWT_POLL = { id: 0, n: 0, t0: 0, busy: false };
-  function pwtPollStart() {
-    pwtPollStop(); PWT_POLL.t0 = PWT_POLL.t0 || Date.now();
-    PWT_POLL.id = setInterval(function () {
-      if (!VW || !VW.pwt || document.hidden || PWT_POLL.busy) { if (!VW || !VW.pwt) pwtPollStop(); return; }
-      var sid = VW.pwtSid, q = curQ(); if (!q) return;
-      PWT_POLL.busy = true; PWT_POLL.n++;
-      call('pwtPoll', A.code, sid).then(function (r) {
-        PWT_POLL.busy = false;
-        if (!VW || VW.pwtSid !== sid || !r || r.none) return;
-        if (r.ended) { pwtPollStop(); return; }
-        if (r.revealed && r.qid === q.qid && !q.reveal) {
-          call('pwtOpen', A.code, sid).then(function (d) {
-            var nq = d && d.questions && d.questions[0];
-            if (!nq || !VW || VW.pwtSid !== sid || nq.qid !== q.qid) return;
-            q.reveal = nq.reveal; q.revealed = true; q.can_next = true; if (q.status === 'open') q.status = 'revealed';
-            if (curQ() && curQ().qid === q.qid) pwtBar(q);
-          }).catch(function () {});
-        }
-      }).catch(function () { PWT_POLL.busy = false; });
-    }, 3000);
-  }
-  function pwtPollStop() { if (PWT_POLL.id) clearInterval(PWT_POLL.id); PWT_POLL.id = 0; }
   function pwtNextQ(btn) {
     var sid = VW.pwtSid; btn.disabled = true; btn.textContent = 'Loading…';
     whenSaved(function () {
@@ -2060,7 +2065,7 @@
     if (VW.pwt && !(q.n_tries > 0)) { VW.pwt.answered = (VW.pwt.answered || 0) + 1; if (r.correct) VW.pwt.right = (VW.pwt.right || 0) + 1; }   // #110 first try
     if (r.best) VW.best = r.best;
     q.status = r.status; q.tried = r.tried || q.tried; q.n_tries = r.n_tries || q.n_tries + 1; q.tries_left = r.tries_left;
-    if (VW.pwt) { q.can_next = !!r.can_next || r.correct || !!q.reveal; if (q.reveal && r.status === 'open') q.status = 'revealed'; }
+    if (VW.pwt) q.can_next = !!r.correct;
     ps.elim[q.qid] = (q.tried || []).slice();
     if (r.correct) { VW.msg[q.qid] = '<span class="rv-st right">' + (r.status === 'right' ? '✓ Right' : '✓ Fixed') + '</span>'; q.answer = ans; }
     else if (r.status === 'locked') { VW.msg[q.qid] = ''; q.answer = ans; ps.ans[q.qid] = ans; }
@@ -2083,9 +2088,9 @@
     if (keys && fits) {
       // instant: decided here; the try is recorded behind the screen (checkTry is the truth)
       if (mcq && (q.tried || []).indexOf(a) >= 0) { toast('You already tried ' + a + '.', 2000); return; }
-      var corr = rightC(q, a, keys), n = (q.n_tries || 0) + 1, max = fk.max || 3, locked = !corr && mcq && n >= max;
+      var corr = rightC(q, a, keys), n = (q.n_tries || 0) + 1, max = fk.max || 3, locked = !corr && mcq && n >= max && !VW.pwt;   // #112 no lock in a session
       var before = { status: q.status, tried: (q.tried || []).slice(), n_tries: q.n_tries, tries_left: q.tries_left, answer: q.answer, best: VW.best, msg: VW.msg[q.qid], ans: ps.ans[q.qid], elim: (ps.elim[q.qid] || []).slice() };
-      var mine = { ok: true, correct: corr, status: corr ? 'fixed' : locked ? 'locked' : 'open', n_tries: n, tries_left: mcq ? Math.max(0, max - n) : null,
+      var mine = { ok: true, correct: corr, status: corr ? 'fixed' : locked ? 'locked' : 'open', n_tries: n, tries_left: mcq && !VW.pwt ? Math.max(0, max - n) : null,
                    tried: (q.tried || []).concat(!corr && mcq ? [a] : []), best: VW.best ? { right: VW.best.right + (corr ? 1 : 0), n: VW.best.n } : null };
       var sid = VW.sid;
       if (VW.pwt) { if (!q.n_tries && corr) mine.status = 'right'; }
@@ -2099,6 +2104,7 @@
         done: function (r) {
           if (!VW || VW.sid !== sid || !r) return;
           if (r.ended) { pwtEnded(r); return; }
+          if (r.skipped) { pwtSkipped(q, r); return; }
           if (!r.ok) { toast(r.msg || 'Try again.', 2500); return; }
           if (r.correct !== mine.correct || r.status !== mine.status) applyCheck(q, ans, r);      // the server decides
           else if (r.best) { VW.best = r.best; var bb = $('#fix-best'); if (bb && curQ() && curQ().qid === q.qid) bb.textContent = r.best.right + '/' + r.best.n; }
@@ -2108,6 +2114,7 @@
     btn.disabled = true;
     call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs).then(function (r) {
       if (r.ended) { pwtEnded(r); return; }
+      if (r.skipped) { pwtSkipped(q, r); return; }
       if (!r.ok) { btn.disabled = false; toast(r.msg || 'Try again.', 2500); return; }
       applyCheck(q, ans, r);
     }).catch(function (e) { btn.disabled = false; toast(errMsg(e), 3000); });
@@ -2184,7 +2191,7 @@
     if (m && m.placement) notes.push('Placement test item: the Placement forms keep their own levels — this level is for practice, Mixed and assignments.');
     if (m && m.allowed && m.allowed.length && m.allowed.indexOf(m.difficulty) < 0) notes.push('<span class="warn">⚠ ' + DN[m.difficulty] + ' is not offered for this skill in practice (Skill_Profile) — saved anyway.</span>');
     if (notes.length) h += '<span class="go-note">' + notes.join(' ') + '</span>';
-    $('#view-bar').innerHTML = h;
+    $('#view-bar').innerHTML = h + foldBtn('top');                       // #114 fold the top bar to one thin line
     var one = G.rows ? goWho(G, q) : null, s1 = one && one.length === 1 ? one[0] : null;   // #66 one student: the time at once
     var LIVE = G.o.live || null;                                         // #110 Practise with teacher: the Live view of one student
     if (LIVE) $('#tb-title').textContent = 'Practise with teacher · Live';
@@ -2207,7 +2214,8 @@
       }).join('');
     }
     if (LIVE) strip = pwtStrip(LIVE, k);
-    $('#go-strip').innerHTML = strip;
+    $('#go-strip').innerHTML = strip ? strip + foldBtn('strip') : '';    // #114 fold the Live / answers strip too
+    foldApply();
     if (box) {
       $$('.ch', box).forEach(function (c) { c.classList.remove('rv-key'); });
       $$('.ch-row', box).forEach(function (row) {
@@ -2235,16 +2243,34 @@
     var rb = $('#go-rat'); if (rb) rb.onclick = function () { goDrawer(true, true); };
     if (G.drawer) goDrawerFill(q);
   }
+  /* ---------- #114 fold the go-over top bar and the strip above the bottom bar (Live strip in a session) ----------
+     A small chevron on each; folded = one thin line with the chevron; pressed again = open. Remembered on this device
+     (localStorage, per bar); open by default; normal Go over too. */
+  var FOLD = null, FOLD_KEY = 'sml_go_fold';
+  function foldGet(k) { if (!FOLD) { try { FOLD = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (e) { FOLD = {}; } } return !!FOLD[k]; }
+  function foldSet(k, v) { foldGet(k); FOLD[k] = !!v; try { localStorage.setItem(FOLD_KEY, JSON.stringify(FOLD)); } catch (e) {} foldApply(); }
+  function foldBtn(k) {
+    return '<button type="button" class="fold-btn" data-fold="' + k + '"><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 7.5L7 2l5.5 5.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  }
+  function foldApply() {
+    var sc = $('#scr-test'); if (!sc) return;
+    ['top', 'strip'].forEach(function (k) {
+      var on = foldGet(k); sc.classList.toggle('fold-' + k, on);
+      $$('.fold-btn[data-fold="' + k + '"]').forEach(function (b) { b.setAttribute('aria-expanded', on ? 'false' : 'true'); var t = (on ? 'Open' : 'Fold') + (k === 'top' ? ' the top bar' : ' this bar'); b.title = t; b.setAttribute('aria-label', t); });
+    });
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.fold-btn[data-fold]'); if (!b) return; e.preventDefault(); var k = b.getAttribute('data-fold'); foldSet(k, !foldGet(k)); });
   /* ---------- #110 Practise with teacher: the Live strip (read on Refresh only) ---------- */
   function pwtStrip(L, k) {
-    var DNn = { E: 'Easy', M: 'Medium', H: 'Hard' }, st = { working: 'working', right: 'right ✓', fixed: 'fixed ✓', locked: 'locked', wrong: 'wrong ✗' }[L.state] || '';
+    var DNn = { E: 'Easy', M: 'Medium', H: 'Hard' }, st = { working: 'working', right: 'right ✓', fixed: 'fixed ✓', locked: 'locked', wrong: 'wrong ✗', skipped: 'skipped' }[L.state] || '';
     var tries = (L.tries || []).map(function (t) { return esc(t.a || '–') + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' → ');
     return '<div class="gl-row" id="go-live"><span class="gl-who"><b>' + esc(L.student) + '</b> · ' + esc(L.scope) + ' · ' + (DNn[L.level] || L.level) +
       ' · First try ' + L.right + '/' + L.answered + '</span>' +
       '<span class="gl-now">Now: ' + (L.typing ? '<b>' + esc(L.typing) + '</b>' + (L.typing_s !== undefined ? ' <span class="muted">' + durStr(L.typing_s) + ' ago</span>' : '') : '<span class="muted">—</span>') + '</span>' +
       '<span class="gl-tries">Tries: ' + (tries || '<span class="muted">none</span>') + (st ? ' · ' + st : '') + '</span>' +
       (L.next ? '<span class="gl-next">Next: <b>' + esc(L.next) + '</b></span>' : '') +
-      '<span class="gl-btns">' + (L.revealed ? '<span class="gl-rev">Answer shown to the student</span>' : '<button type="button" class="btn-outline" id="gl-rev">Show answer to student</button>') +
+      // #114 "Show answer" is the teacher's own (bottom bar, this screen only); Skip = a key problem the student cannot pass
+      '<span class="gl-btns">' + (L.skipped ? '<span class="gl-skipd" id="gl-skipd">Skipped — key problem · the student moves on at the next Check</span>' : '<button type="button" class="btn-outline" id="gl-skip">Skip — key problem</button>') +
       '<button type="button" class="btn-outline" id="gl-ref">Refresh</button><button type="button" class="btn-outline" id="gl-asg">Assign next</button><button type="button" class="btn-outline" id="gl-end">End</button></span>' +
       '<span class="muted gl-at" id="gl-at">' + (L.now ? 'Updated ' + new Date(L.now).toTimeString().slice(0, 5) : '') + '</span></div>' + pwtUpHtml(L);
   }
@@ -2265,7 +2291,7 @@
     var r = $('#gl-ref'); if (r) r.onclick = function () { r.disabled = true; r.textContent = 'Refreshing…'; if (ui.refresh) ui.refresh(); };
     var a = $('#gl-asg'); if (a) a.onclick = function () { if (ui.assign) ui.assign(); };
     var e = $('#gl-end'); if (e) e.onclick = function () { if (ui.end) ui.end(); };
-    var rv = $('#gl-rev'); if (rv) rv.onclick = function () { rv.disabled = true; rv.textContent = 'Showing…'; if (ui.reveal) ui.reveal(); };
+    var sk = $('#gl-skip'); if (sk) sk.onclick = function () { if (ui.skip) ui.skip(sk); };
     $$('[data-upsk]').forEach(function (x) { x.onchange = function () { if (ui.plan) ui.plan(+x.getAttribute('data-upsk'), { skill: x.value }); }; });
     $$('[data-uplv]').forEach(function (x) { x.onchange = function () { if (ui.plan) ui.plan(+x.getAttribute('data-uplv'), { level: x.value }); }; });
     $$('[data-upsw]').forEach(function (x) { x.onclick = function () { if (ui.plan) ui.plan(+x.getAttribute('data-upsw'), { swap: true }); }; });
@@ -2918,7 +2944,6 @@
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
-      pwtPollStop();
       if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
       penSet(false); penRemove(); PEN.qid = null; scr.classList.remove('pwt', 'fixing');
       VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null; A.viewBack = null; A.homeAt = 0; showHome(); return;
@@ -2964,7 +2989,6 @@
     window.SMLX = { ms: { html: msHtml, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
                     goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
-                    pwtPollStats: function () { return { n: PWT_POLL.n, t0: PWT_POLL.t0, on: !!PWT_POLL.id }; },
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';

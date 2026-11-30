@@ -408,6 +408,31 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 .go-key { color: var(--green); font-weight: 600; }
 #scr-test.going #go-strip:not(:empty) { display: block; padding: 8px 24px; border-top: 1px solid var(--line-2); background: #fffaf0; font-size: 14.5px; line-height: 1.5; max-height: 30vh; overflow: auto; }
 #go-strip .gs-one { display: inline-block; margin-right: 22px; }
+/* #114 fold the go-over top bar / the strip: a small chevron; folded = one thin line (+ the chevron); remembered per device */
+#scr-test.going #view-bar { position: relative; padding-right: 56px; }
+#scr-test.going #go-strip:not(:empty) { position: relative; padding-right: 56px; }
+.fold-btn { display: none; }
+#scr-test.going .fold-btn { display: inline-flex; align-items: center; justify-content: center; position: absolute; right: 12px; top: 8px; width: 36px; height: 30px; padding: 0;
+  border: 1.5px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink-2); cursor: pointer; }
+#scr-test.going .fold-btn:hover { background: var(--bg-2); }
+#scr-test.going #go-strip .fold-btn svg { transform: rotate(180deg); }
+#scr-test.going.fold-top #view-bar { height: 22px; min-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+#scr-test.going.fold-top #view-bar > :not(.fold-btn) { display: none !important; }
+#scr-test.going.fold-top #view-bar .fold-btn { top: 1px; height: 20px; width: 44px; border-width: 1px; }
+#scr-test.going.fold-top #view-bar .fold-btn svg { transform: rotate(180deg); }
+#scr-test.going.fold-strip #go-strip:not(:empty) { height: 22px; max-height: 22px; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+#scr-test.going.fold-strip #go-strip > :not(.fold-btn) { display: none !important; }
+#scr-test.going.fold-strip #go-strip .fold-btn { top: 1px; height: 20px; width: 44px; border-width: 1px; }
+#scr-test.going.fold-strip #go-strip .fold-btn svg { transform: none; }
+#go-strip .gl-skipd { color: #8a4b00; font-weight: 600; align-self: center; }
+.rv-st.pwt-skip { color: #8a4b00; font-weight: 700; }
+.res-pwt-end { background: #eef4ff; border: 1.5px solid #c9d8f5; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
+.pwt-qs { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.pwt-qs th, .pwt-qs td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.pwt-qs th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+.pwt-qs .ok { color: var(--green); font-weight: 700; } .pwt-qs .no { color: var(--red); font-weight: 700; }
+.pwt-qs .st-right, .pwt-qs .st-fixed { color: var(--green); font-weight: 700; } .pwt-qs .st-wrong { color: var(--red); font-weight: 700; } .pwt-qs .st-blank { color: var(--ink-2); }
+.pwt-qs-wrap { overflow-x: auto; }
 #go-strip .ok { color: var(--green); font-weight: 700; } #go-strip .no { color: var(--red); font-weight: 700; }
 .go-id { white-space: nowrap; }
 .go-lv { display: inline-flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
@@ -450,9 +475,6 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 #go-strip .gl-slot { display: inline-flex; align-items: center; gap: 6px; }
 #go-strip .gl-slot select { min-height: 30px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; font: inherit; font-size: 13.5px; max-width: 190px; }
 #go-strip .gl-code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
-#go-strip .gl-rev { color: var(--green); font-weight: 600; align-self: center; }
-.pwt-rat { margin-top: 18px; padding: 12px 16px; border: 1.5px solid var(--line); border-radius: 10px; background: #fbfcff; }
-.pwt-rat h4 { margin: 0 0 6px; font-size: 14px; }
 #scr-test.going #notes-panel.on { display: flex !important; flex-direction: column; }
 #pen-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 24px; background: #fff8e6; border-bottom: 1px solid var(--line-2); font-size: 14px; }
 #pen-bar[hidden] { display: none !important; }
@@ -639,6 +661,7 @@ canvas.pen-cv { position: absolute; left: 0; top: 0; z-index: 30; pointer-events
 .sm-scores{display:flex;gap:16px;margin:14px 0 8px;flex-wrap:wrap}
 .sm-score{border:1.5px solid #dde0ea;border-radius:16px;padding:14px 20px;min-width:200px}
 .sm-score.best{border-color:#324dc7}
+.sm-score.wrong{border-color:#c8102e}
 .sm-score .k{font:700 12.5px 'Noto Sans',Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5f6577}
 .sm-score .v{font:800 44px/1.05 'Bricolage Grotesque','Noto Sans',Arial,sans-serif;font-variant-numeric:tabular-nums}
 .sm-score .v small{font-size:24px;color:#5f6577}

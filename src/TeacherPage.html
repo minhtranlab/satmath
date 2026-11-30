@@ -514,9 +514,14 @@
     return {
       refresh: function () { call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }).catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } }); },
       assign: function () { pwtAssignDlg(sid, who); },
-      reveal: function () {                                              // #112 the answer (+ explanation) on the student's screen; Next opens there
-        call('pwtReveal', A.code, sid).then(function () { toast('Answer shown to the student', 2000); call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }); })
-          .catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-rev'); if (b) { b.disabled = false; b.textContent = 'Show answer to student'; } });
+      skip: function (btn) {                                             // #114 key problem: the student cannot pass it → Asked list, no credit
+        dialog('Skip this question?', '<p>Use this when the key looks wrong. The question goes to your Asked list for a key check and is not scored. The student moves on at their next Check.</p>',
+               [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Skip — key problem', value: 1 }]).then(function (x) {
+          if (!x.v) return;
+          if (btn) { btn.disabled = true; btn.textContent = 'Skipping…'; }
+          call('pwtSkip', A.code, sid).then(function (r) { toast('Skipped · ' + (r.code || '') + ' is in your Asked list', 2500); stale(/^(home|prof\||cv\||asks)/); call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }); })
+            .catch(function (e) { toast(X.errMsg(e), 3000); if (btn) { btn.disabled = false; btn.textContent = 'Skip — key problem'; } });
+        });
       },
       plan: function (i, spec) {                                         // #112 Up next: skill / level / Swap → the app re-plans the rest
         call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); var G = X.goState && X.goState(); if (G && G.o && G.o.live) { G.o.live.upnext = r.upnext; X.goRefresh(); } })

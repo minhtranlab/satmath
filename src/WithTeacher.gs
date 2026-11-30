@@ -10,6 +10,9 @@
  *    row → up, a weak block → down; good_set_pct / weak_set_pct). The student's Levels are not moved (like assignments).
  *  - Tries / credit exactly like Practice + Fix: try 1 = the first try; a wrong MCQ may be fixed up to mcq_max_tries,
  *    a grid-in without limit; locked → Review. Keys never reach the student except the open item's encoded key (#43).
+ *  #114 (v3): nothing is live on the student's side (no polling); "Show answer" = the teacher's screen only; the encoded key
+ *  is back (#43, Check is instant); Next only after the student's own right answer; "Skip — key problem" (teacher) = the item
+ *  goes to the Asked list for a key check and counts nothing (KEY_SKIP); End → the summary at the student's next action.
  *  - Teacher "Live": the same question + key (teacher only) + the student's tries + what is chosen / typed now — read
  *    ONLY on Refresh; the typing sits in the script cache, never the Sheet (MSB lesson). "Assign next" = one question
  *    (a code, or a skill + level) served next, then the app picks again. End = finish the set → result for both.
@@ -39,7 +42,6 @@ function pwtStart(code, studentCode, skills, level) {
                               created_at: now, status: 'in_progress', events_saved: 0, last_saved_at: now }]);
     appendObjects_('Teacher_Sessions', [{ session_id: sid, student_code: codeN, skills: txt_(skills.join(',')), start_level: level, level_now: level,
                                           status: 'live', current_qid: '', next_qid: '', good_streak: 0, created_at: now, ended_at: '' }]);
-    pwtState_({ session_id: sid, student_code: codeN, current_qid: '', revealed_qid: '', status: 'live' });
     return { ok: true, session_id: sid, student: String(st.name || codeN), scope: pwtScopeName_({ skills: skills.join(',') }), level: level };
   } finally { lock.releaseLock(); }
 }
@@ -96,19 +98,9 @@ function pwtPlanView_(plan) {
   return plan.map(function (x, i) { var r = rows[x.qid] || {}; return { i: i, code: clean_(r.code) || x.qid, skill: x.skill, skill_name: skillName_(x.skill) || x.skill, level: x.level, fixed: !!x.fixed }; });
 }
 
-/* #112 the session state the student page checks every ≈3 s: the script CACHE only (never the Sheet). */
-function pwtState_(t, extra) {
-  var st = { code: normCode_(t.student_code), qid: clean_(t.current_qid), revealed: !!clean_(t.revealed_qid) && clean_(t.revealed_qid) === clean_(t.current_qid), ended: String(t.status) !== 'live', v: Date.now() };
-  Object.keys(extra || {}).forEach(function (k) { st[k] = extra[k]; });
-  try { CacheService.getScriptCache().put('pwt_st_' + String(t.session_id), JSON.stringify(st), 21600); } catch (e) {}
-  return st;
-}
-/** Student page, every ≈3 s during a session: {qid, revealed, ended} from the cache; nothing else is read. */
-function pwtPoll(code, sid) {
-  var st = null; try { st = JSON.parse(CacheService.getScriptCache().get('pwt_st_' + String(sid)) || 'null'); } catch (e) {}
-  if (!st || st.code !== normCode_(code)) return { ok: true, none: true };
-  return { ok: true, qid: st.qid, revealed: !!st.revealed, ended: !!st.ended, v: st.v };
-}
+/* #114 KEY_SKIP: the teacher's "Skip — key problem" — the row stays (it is the Asked item) but counts nothing anywhere. */
+function keySkip_(r) { return /(^|,)KEY_SKIP(,|$)/.test(String(r && r.flags || '')); }
+function respAllOf_(setId) { return readTable_('Responses').rows.filter(function (r) { return String(r.set_id) === String(setId); }); }
 
 /** Serve the current question (pick one when none is open). Returns {t, s, qid} or {ended}. */
 function pwtCurrent_(t, s, forceNext) {
@@ -125,13 +117,13 @@ function pwtCurrent_(t, s, forceNext) {
   var f = { current_qid: txt_(p.qid), revealed_qid: '' }; if (assigned) f.next_qid = '';
   updateRow_('Teacher_Sessions', t._row, f); t.current_qid = p.qid; t.revealed_qid = ''; if (assigned) t.next_qid = '';
   pwtPlanSave_(t, pwtPlanFill_(t, s, plan.filter(function (x) { return x.qid !== p.qid; })));
-  pwtState_(t);
   return p.qid;
 }
 
 /** Student payload of the open question — the Fix screen's shape (one question, Check, tries) + the session line. */
 function pwtPayload_(t, s, qid) {
   var rows = responsesOf_(s.set_id), r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
+  var skipped = respAllOf_(s.set_id).some(function (x) { return String(x.qid) === qid && keySkip_(x); });
   var qsAll = setQuestions_(s), q = qsAll.filter(function (x) { return x.qid === qid; })[0];
   if (!q) throw new Error('SESSION: Question not found.');
   var o = clientQuestion_(q, true); o.label = 'Q' + q.display_no; o.no = q.display_no;
@@ -139,11 +131,8 @@ function pwtPayload_(t, s, qid) {
   Object.keys(fx).forEach(function (k) { o[k] = fx[k]; });
   if (r && Number(r.try1_correct) === 1) o.status = 'right';
   o.tries_left = null; if (o.status === 'locked') o.status = 'open';              // #112 no lock in a session: keep trying
-  if (clean_(t.revealed_qid) === qid) {                                   // #112 the teacher showed the answer: the key of THIS question only
-    o.revealed = true; if (o.status === 'open') o.status = 'revealed';
-    o.reveal = { key: keyShow_(q), keys: keyList_(q), rationale_html: q.rationale_html || '' };
-  }
-  o.can_next = o.status === 'right' || o.status === 'fixed' || !!o.revealed;
+  if (skipped) { o.status = 'skipped'; o.tried = []; }                    // #114 the teacher skipped it (key problem)
+  o.can_next = o.status === 'right' || o.status === 'fixed' || skipped;     // #114 only the student's own right answer (or a skip)
   var p = setProfile_({ kind: PWT_KIND, set_id: s.set_id }, 1).parts[0];
   var answered = rows.length, right1 = rows.filter(function (x) { return Number(x.try1_correct) === 1; }).length;
   var d = { ok: true, session_id: String(s.set_id), form_id: String(s.set_id), title: PWT_TITLE, question_font: 'serif', reference_sheet: 'sat_math',
@@ -151,7 +140,8 @@ function pwtPayload_(t, s, qid) {
             questions: [o], settings: { desmos_api_key: desmosKey_() }, max_tries: mcqMax_(),
             best: { right: rows.filter(function (x) { return Number(x.best_correct) === 1; }).length, n: Math.max(answered, 1) },
             pwt: { n: q.display_no, answered: answered, right: right1, scope: pwtScopeName_(t) }, ask_note_max: Number(getSettings_().ask_note_max) || 200 };
-  // #112: no key at all before the teacher's "Show answer to student" (every Check is graded on the server)
+  // #114 the encoded key of THIS open question (#43: Check is decided in the browser at once; pwtCheck records it and is the truth)
+  if (o.status === 'open') d.fk = { qid: q.qid, k: encKey_(keyList_(q), String(s.set_id) + '|' + q.qid), max: mcqMax_(), letters: choiceLetters_(q) };
   return d;
 }
 function pwtStudent_(code, sid) {
@@ -160,7 +150,12 @@ function pwtStudent_(code, sid) {
   var s = findSet_(sid); if (!s) throw new Error('SESSION: This session was not found.');
   return { t: t, s: s };
 }
-function pwtEndedView_(s) { return { ok: true, ended: true, session_id: String(s.set_id), submitted: isFinished_(s) }; }
+function pwtEndedView_(s) { return { ok: true, ended: true, by_teacher: true, session_id: String(s.set_id), submitted: isFinished_(s) }; }
+/** #114 Student (after a reload): is this session still live? Nothing else — the summary opens with "Your teacher ended the session." */
+function pwtStatus(code, sid) {
+  var x = pwtStudent_(code, sid);
+  return String(x.t.status) === 'live' ? { ok: true, live: true } : pwtEndedView_(x.s);
+}
 
 /** Student: open the session (the current question; a new one when none is open). */
 function pwtOpen(code, sid) {
@@ -183,6 +178,12 @@ function pwtCheck(code, sid, qid, answer, timeSec) {
     qid = String(qid || '');
     if (qid !== clean_(t.current_qid)) return { ok: false, msg: 'This question is closed. Go to the next one.' };
     var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0]; if (!q) throw new Error('SESSION: Question not found.');
+    var all = respAllOf_(sid);
+    if (all.some(function (z) { return String(z.qid) === qid && keySkip_(z); })) {      // #114 the teacher skipped it: no try, no credit
+      var sc = all.filter(function (z) { return !keySkip_(z); });
+      return { ok: true, qid: qid, skipped: true, status: 'skipped', can_next: true, msg: 'Your teacher skipped this question.',
+               pwt: { answered: sc.length, right: sc.filter(function (z) { return Number(z.try1_correct) === 1; }).length } };
+    }
     var a = cleanAnswer_(q, answer);
     if (a === null) return { ok: false, msg: (q.type === 'spr' ? 'This answer does not fit the answer box.' : 'Choose one of the answers.') };
     if (a === '') return { ok: false, msg: 'Enter an answer first.' };
@@ -216,7 +217,7 @@ function pwtCheck(code, sid, qid, answer, timeSec) {
     if (corr) { f.best_correct = 1; f.fixed_at = now; } if (locked) f.locked = 1;
     updateRow_('Responses', r._row, f);
     var rows = responsesOf_(sid), tried = fx.tried.slice(); if (!corr && mcq) tried.push(a);
-    return { ok: true, qid: qid, correct: corr, status: corr ? 'fixed' : 'open', n_tries: n, tries_left: null, tried: tried, can_next: corr || clean_(t.revealed_qid) === qid,
+    return { ok: true, qid: qid, correct: corr, status: corr ? 'fixed' : 'open', n_tries: n, tries_left: null, tried: tried, can_next: corr,
              best: { right: rows.filter(function (z) { return Number(z.best_correct) === 1; }).length, n: rows.length } };
   } finally { lock.releaseLock(); }
 }
@@ -240,8 +241,8 @@ function pwtNext(code, sid) {
     var x = pwtStudent_(code, sid), t = x.t, s = x.s;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     var cur = clean_(t.current_qid);
-    var rc = cur ? responsesOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
-    if (cur && !(rc && Number(rc.best_correct) === 1) && clean_(t.revealed_qid) !== cur) return { ok: false, msg: 'Get this one right first.' };   // #112 right (or shown) before Next
+    var rc = cur ? respAllOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
+    if (cur && !(rc && (Number(rc.best_correct) === 1 || keySkip_(rc)))) return { ok: false, msg: 'Get this one right first.' };   // #114 only the student's own right answer (or the teacher's skip)
     var qid = pwtCurrent_(t, s, true);
     if (!qid) { updateRow_('Teacher_Sessions', t._row, { current_qid: '' }); return { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' }; }
     return pwtPayload_(t, s, qid);
@@ -278,8 +279,8 @@ function pwtLive(code, sid) {
   var r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
   info.qid = qid; info.code = d.questions[0].code || '';
   info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
-  info.revealed = clean_(t.revealed_qid) === qid;
-  info.state = !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : isYes_(r.locked) || String(r.locked) === '1' ? 'locked' : 'wrong';
+  info.skipped = respAllOf_(sid).some(function (x) { return String(x.qid) === qid && keySkip_(x); });
+  info.state = info.skipped ? 'skipped' : !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : isYes_(r.locked) || String(r.locked) === '1' ? 'locked' : 'wrong';
   try { var ty = JSON.parse(CacheService.getScriptCache().get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
   d.live = info;
   return d;
@@ -324,7 +325,7 @@ function pwtEnd(code, sid) {
 function pwtFinish_(t) {
   var sid = String(t.session_id), s = findSet_(sid), now = nowIso_();
   if (String(t.status) !== 'ended') updateRow_('Teacher_Sessions', t._row, { status: 'ended', ended_at: now, current_qid: '', next_qid: '', revealed_qid: '' });
-  t.status = 'ended'; pwtState_(t);
+  t.status = 'ended';
   if (!s || isFinished_(s)) return s;
   var rows = responsesOf_(sid), done = {}; rows.forEach(function (r) { done[String(r.qid)] = 1; });
   var qids = setQids_(s).filter(function (q) { return done[q]; });             // a question served but never tried is dropped
@@ -358,27 +359,32 @@ function pwtSkillList(code) {
   return { ok: true, skills: out };
 }
 
-/** #112 Teacher: "Show answer to student" — the open question's answer (+ CB explanation) goes to the student's screen (they
- *  notice it by the ≈3 s check) and Next opens. Not answered yet → counted as a wrong first try (blank, REVEALED). */
-function pwtReveal(code, sid) {
+/** #114 Teacher: "Skip — key problem" — the student cannot pass the open question because its key is wrong. The question goes
+ *  to the teacher's Asked list (the place problems with a question reach the teacher; Resolve when the key is fixed), it
+ *  counts nothing (KEY_SKIP: not right, not wrong — not in the result, the skills, the level rule or Review), and the student
+ *  moves on at the next Check (the reply says "skipped" and Next opens). Not answered yet → a blank row carries the flag. */
+function pwtSkip(code, sid) {
   requireTeacher_(code);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
     var s = findSet_(sid), qid = clean_(t.current_qid); if (!qid) throw new Error('FORM: No question is open.');
-    var r = responsesOf_(sid).filter(function (x) { return String(x.qid) === qid; })[0], now = nowIso_();
+    var r = respAllOf_(sid).filter(function (x) { return String(x.qid) === qid; })[0], now = nowIso_();
+    var qc = clean_((questionRows_().filter(function (x) { return String(x.qid) === qid; })[0] || {}).code);
+    var ask = { asked: 1, ask_note: txt_('Key problem — skipped in Practise with teacher'), ask_at: now, ask_status: 'open', ask_code: txt_(qc) };
     if (!r) {
       var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0] || { display_no: setQids_(s).length };
-      var tg = tagsOf_([qid])[qid] || {};
-      appendObjects_('Responses', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no, skill: txt_(tg.skill), subskill: txt_(tg.subskill),
-        difficulty: tg.difficulty || '', level: tg.level || '', try1_answer: '', try1_correct: 0, final_answer: '', best_correct: 0, n_tries: 0, locked: '', fixed_at: '',
+      var tg = tagsOf_([qid])[qid] || {}, o = { set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no, skill: txt_(tg.skill), subskill: txt_(tg.subskill),
+        difficulty: tg.difficulty || '', level: tg.level || '', try1_answer: '', try1_correct: '', final_answer: '', best_correct: '', n_tries: 0, locked: '', fixed_at: '',
         n_changes: 0, change_pattern: 'none', eliminated: '', ever_marked: false, visits: 1, time_try1_sec: 0, time_total_sec: 0, time_answer_sec: 0, pace_ratio: '',
-        away_n: '', away_sec: '', calc_used: false, ref_used: false, profile: 'BLANK', flags: 'REVEALED', submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '' }]);
-      pwtLevelStep_(t, s);
-    } else if (String(r.flags || '').indexOf('REVEALED') < 0) updateRow_('Responses', r._row, { flags: (r.flags ? r.flags + ',' : '') + 'REVEALED' });
-    updateRow_('Teacher_Sessions', t._row, { revealed_qid: txt_(qid) }); t.revealed_qid = qid;
-    pwtState_(t);
-    return { ok: true, qid: qid };
+        away_n: '', away_sec: '', calc_used: false, ref_used: false, profile: 'BLANK', flags: 'KEY_SKIP', submitted_at: now };
+      Object.keys(ask).forEach(function (k) { o[k] = ask[k]; });
+      appendObjects_('Responses', [o]);
+    } else if (!keySkip_(r)) {
+      ask.flags = (r.flags ? r.flags + ',' : '') + 'KEY_SKIP';
+      updateRow_('Responses', r._row, ask);
+    }
+    return { ok: true, qid: qid, code: qc };
   } finally { lock.releaseLock(); }
 }
 
