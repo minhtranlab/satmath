@@ -106,5 +106,8 @@ function pwtSummary_(s, rows, asTeacher) {
     if (asTeacher) o.code = qc[String(r.qid)] || '';
     return o;
   });
-  return { right: right, wrong: rows.length - right, n: rows.length, time_min: Number(s.time_used_min) || Math.round(secs / 6) / 10, questions: qs };
+  // #115 the questions the teacher skipped for a key problem: one line, counted nowhere (codes for the teacher, Q numbers for the student)
+  var skipped = respAllOf_(s.set_id).filter(keySkip_).sort(function (a, b) { return Number(a.order) - Number(b.order); }).map(function (r) {
+    var o = { no: Number(r.order) }; if (asTeacher) o.code = qc[String(r.qid)] || String(r.qid); return o; });
+  return { right: right, wrong: rows.length - right, n: rows.length, time_min: Number(s.time_used_min) || Math.round(secs / 6) / 10, questions: qs, skipped: skipped };
 }

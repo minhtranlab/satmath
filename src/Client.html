@@ -1783,11 +1783,10 @@
         return '<tr data-q="' + q.no + '"><td><button type="button" class="hz-link" data-qid="' + esc(q.qid) + '">Q' + q.no + '</button></td>' + (teacher ? '<td class="mono">' + esc(q.code || '') + '</td>' : '') +
           '<td>' + esc(q.sub || q.skill) + '</td><td>' + tr + '</td><td class="st-' + q.status + '">' + stTxt[q.status] + '</td><td>' + mmss(q.t) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    var fx = res.fix || {};                                              // as before (#110): Fix later stays possible, it gives no credit
-    if (!teacher && fx.open) h += '<div class="sm-fix"><button class="btn-blue" id="btn-fix" type="button">Fix wrong answers (' + fx.open + ')</button><span>Fixing later gives no credit here.</span></div>';
+    if ((P.skipped || []).length) h += '<p class="muted pwt-skipline" id="pwt-skipped">Skipped (key problem): ' + P.skipped.map(function (x) { return esc(teacher && x.code ? x.code : 'Q' + x.no); }).join(', ') + ' · not counted</p>';
+    // #115 no "Fix wrong answers" here: the student already fixed each question in the session (normal sets keep it)
     res.valid = true; res.sat = false; res.practise = [];
     renderResultBody(res, h, teacher);
-    var bf = $('#btn-fix'); if (bf) bf.onclick = function () { openFix(res.session_id); };
   }
   function renderResultBody(res, h, teacher, legacy) {
     var b = $('#result-body');

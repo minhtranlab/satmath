@@ -269,9 +269,9 @@
     if (!have) tb.innerHTML = '<div class="spinner"></div>';
     (have ? Promise.resolve(have) : call('bookChapterView', A.code, target)).then(function (r) {
       cput(key, r); if (T.tab !== 'book' || T.target !== target) return;
-      var L = { C: 'C', N: 'N', F: 'F', L: 'L' }, cls = function (p) { return p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'; };
+      var L = { C: 'B', N: 'A', F: 'F', L: 'L' }, cls = function (p) { return p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'; };
       var any = Object.keys(r.cells).length;
-      tb.innerHTML = '<p class="muted t-bk-key">Latest chapter homework · first try % · C Basic · N Advanced · F Full · L By level</p>' +
+      tb.innerHTML = '<p class="muted t-bk-key">Latest chapter homework · first try % · B Basic · A Advanced · F Full · L By level</p>' +
         '<div class="t-bk-wrap"><table class="t-bk" id="t-bk"><thead><tr><th>Chapter</th>' + r.students.map(function (s) { return '<th>' + esc(s.name.split(/\s+/)[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         r.chapters.map(function (c) {
           return '<tr><th><span class="muted">Ch ' + c.no + '</span> ' + esc(c.title) + '</th>' + r.students.map(function (s) {

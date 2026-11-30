@@ -131,7 +131,7 @@ function bookByLevel_(codeN, no, n, seed) {
 }
 
 /** Teacher: class (or student) screen → "Book chapters": rows = chapters, columns = students, cell = the latest chapter
- *  homework (first try %) + the set letter (C Basic / Cơ bản · N Advanced / Nâng cao · F Full · L By level); click → that result. */
+ *  homework (first try %) + the set letter (shown as B Basic · A Advanced · F Full · L By level, #115; stored C / N / F / L); click → that result. */
 function bookChapterView(code, target) {
   requireTeacher_(code); cachedReads_();
   var T = resolveTarget_(target), mem = T.members, names = {};

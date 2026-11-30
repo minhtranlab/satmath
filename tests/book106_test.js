@@ -117,7 +117,7 @@ const { makeGas } = require('./server');
     await t.click('#t-refresh').catch(() => {}); await sleep(600);
     await t.click('[data-tab="book"]'); await t.waitForSelector('#t-bk');
     const cell = await t.$eval('#t-bk [data-bkres]', e => e.textContent);
-    check(/40% F/.test(cell), 'class → Book chapters: the cell says "' + cell + '" (first try %, set F)');
+    check(/40% F/.test(cell) && /B Basic · A Advanced · F Full · L By level/.test(await t.$eval('.t-bk-key', e => e.textContent)), 'class → Book chapters: the cell says "' + cell + '" (first try %, set F); letters B / A / F / L (#115)');
     await shot(t, 'book106_book_chapters');
     await t.click('#t-bk [data-bkres]'); await t.waitForSelector('#scr-result.on');
     check(/Ch 1 · Linear Functions \(fx\) · Full/.test(await t.$eval('#scr-result', e => e.innerText)), 'click → that result (the normal report)');
