@@ -39,7 +39,7 @@ async function goOver(E, dev, key, qids) {
       await page.evaluate(() => { const q = document.querySelector('#scr-test .q.on'); q.style.paddingBottom = '1600px'; });   // a long question (room to scroll)
       await page.tap('#tool-pen'); await sleep(150);
       check(!!(await page.$('#tmain canvas.pen-cv')) && await page.$eval('#pen-finger', e => e.offsetParent !== null), 'Pen on → canvas + a "✋ Finger draws" switch in the pen bar');
-      check(!(await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls'))) && await page.$eval('#pen-finger', e => e.getAttribute('aria-pressed')) === 'true', 'no Pencil seen yet → a finger still draws (phones, iPads without a pen)');
+      check(await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls')) && await page.$eval('#pen-finger', e => e.getAttribute('aria-pressed')) === 'false', '#111: nothing saved → "Finger draws" is OFF (a finger scrolls) from the start');
       const us = await page.$eval('#scr-test .q.on .stem, #scr-test .q.on', e => { const s = getComputedStyle(e); return (s.webkitUserSelect || s.userSelect) + '/' + (s.webkitTouchCallout || 'n/a'); });
       check(/^none/.test(us), 'pen on → the question text cannot be selected (user-select: ' + us + ')');
       // a Pencil touch on iPadOS also comes as a touch event with touchType "stylus": the canvas cancels it (no selection, no scroll)
@@ -90,14 +90,19 @@ async function goOver(E, dev, key, qids) {
       await ctx.close();
     }
 
-    console.log('iPad with no Pencil: a finger draws');
+    console.log('iPad, nothing saved, no Pencil yet: a finger scrolls (#111 default off), the switch makes it draw');
     {
       const { page, ctx, cdp } = await goOver(E, 'ipad-portrait', 'p107c', ['FX1-001']);
       await page.tap('#tool-pen'); await sleep(150);
       const b = await (await page.$('canvas.pen-cv')).boundingBox(), k0 = await ink(page);
       await finger(cdp, b.x + 60, b.y + 120, b.x + 360, b.y + 140);
       const k1 = await ink(page);
-      check(k1 > k0 + 100, 'finger drag → a stroke (no Pencil seen, switch untouched; ink ' + k0 + ' → ' + k1 + ')');
+      check(k1 === k0, '#111: finger drag with nothing saved → no stroke (ink ' + k0 + ' = ' + k1 + ')');
+      await page.tap('#pen-finger'); await page.waitForFunction(() => document.querySelector('#pen-finger').getAttribute('aria-pressed') === 'true', null, { timeout: 3000 }).catch(() => {});
+      await finger(cdp, b.x + 60, b.y + 160, b.x + 360, b.y + 180);
+      const k2 = await ink(page);
+      check(k2 > k1 + 100, 'switch on → a finger draws (ink ' + k1 + ' → ' + k2 + ')');
+      await page.evaluate(() => { try { localStorage.removeItem('sml_finger_draws'); } catch (e) {} });
       check(await noSel(page), 'no selection / toolbar');
       await ctx.close();
     }

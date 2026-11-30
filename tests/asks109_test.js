@@ -37,9 +37,9 @@ const T = 'TEACH-FX-9';
     check(await rows() === 4 && (await topN()).trim() === '(4)', 'All classes / All students → 4 rows; top bar (4)');
     const opts = sel => page.$$eval(sel + ' option', o => o.map(x => x.textContent));
     check((await opts('#t-askf-c')).join('|') === 'All classes|Pair (test)|Solo (test)', 'Class dropdown: All classes + each class');
-    check((await opts('#t-askf-s')).join('|') === 'All students|Second (test)|Test Student (test)|Third (test)', 'Student dropdown: All students + every active student');
+    check((await opts('#t-askf-s')).join('|') === 'All students|Second (test) (1)|Test Student (test) (2)|Third (test) (1)', 'Student dropdown (#111): All students + only students with open questions, with the count');
     await page.selectOption('#t-askf-c', P2); await sleep(100);
-    check(await rows() === 3 && (await opts('#t-askf-s')).join('|') === 'All students|Second (test)|Test Student (test)', 'Class "Pair" → 3 rows (Test Student 2 + Second 1); Student list = the class');
+    check(await rows() === 3 && (await opts('#t-askf-s')).join('|') === 'All students|Second (test) (1)|Test Student (test) (2)', 'Class "Pair" → 3 rows (Test Student 2 + Second 1); Student list = the class\'s askers + counts');
     check((await topN()).trim() === '(4)' && /3 of 4/.test(await page.textContent('#t-askf-n')), 'the top bar keeps the total (4); "3 of 4"');
     await page.selectOption('#t-askf-s', 'FX-T03'); await sleep(100);
     const names = await page.$$eval('#t-asks tr td:nth-child(2)', t => t.map(x => x.textContent));
@@ -50,13 +50,17 @@ const T = 'TEACH-FX-9';
     check(await page.inputValue('#t-askf-s') === '' && await rows() === 2, 'Class "Solo" → the student choice resets (Second is not in it); 2 rows (Test Student, also in Pair)');
     // Resolve inside the filter: the row goes, the total drops, the filter stays
     await page.click('#t-asks [data-res]'); await sleep(400);
-    check(await rows() === 1 && (await topN()).trim() === '(3)' && await page.inputValue('#t-askf-c') === S1, 'Resolve → row gone, top bar (3), filter kept');
+    check(await rows() === 2 && await page.$$eval('#t-asks tr.t-res', x => x.length) === 1 && (await topN()).trim() === '(3)' && await page.inputValue('#t-askf-c') === S1, '#111 Resolve → the row stays greyed ("Resolved · Undo"), top bar (3), filter kept');
     // the choice is kept while the page is open: Go over and back
     await page.click('#t-asks [data-open]'); await page.waitForSelector('#scr-test.going #go-show');
     await page.click('#btn-view-back'); await page.waitForSelector('#t-askf-c');
     check(await page.inputValue('#t-askf-c') === S1, 'back to Asked → the class filter is still chosen (this session)');
+    check(await page.$$eval('#t-asks tr.t-res', x => x.length) === 1, 'back from Go over (same page) → the resolved row is still there with Undo');
+    await page.click('#t-brand'); await page.waitForSelector('[data-prof="FX-T01"]');
+    await page.click('[data-go="asks"]'); await page.waitForSelector('#t-askf-c');
     await page.selectOption('#t-askf-c', ''); await sleep(100);
-    check(await rows() === 3, 'All classes → all 3 open rows again');
+    const rn = await rows(), rr = await page.$$eval('#t-asks tr.t-res', x => x.length);
+    check(rn === 3 && rr === 0, 'left the page (Home) and came back → the 3 open rows; the resolved one is gone (' + rn + ' rows, ' + rr + ' resolved)');
     // a filter with nothing: Third is in no class → Pair + Third = none
     await page.selectOption('#t-askf-c', P2); await sleep(80);
     check(!(await opts('#t-askf-s')).includes('Third (test)'), 'a student in no class is only under All classes');

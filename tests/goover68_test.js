@@ -90,8 +90,8 @@ console.log('[server: a tag resolves the open Ask; its Undo opens it again]');
       await page.waitForSelector('#scr-test.going #go-show');
       await page.waitForSelector('#go-mk-b');
       check(/1 student · 0 tagged/.test(await page.$eval('#go-mk-b', e => e.textContent)) && !(await page.$('#go-mt')), dev + ' · class list, Q2 (one student missed) → "Mistakes · 1 student · 0 tagged ▾" (popover says who)');
-      await page.click('#btn-back').catch(() => {}); await sleep(300);
-      if (!(await page.$('#go-mk-b'))) { await page.click('#btn-view-back'); await page.waitForSelector('.t-row'); await page.$eval('.t-row[data-q="' + q[0] + '"]', e => e.click()); await page.waitForSelector('#go-mk-b'); }
+      // #111: once both are tagged (after the laptop pass) Q1 is "Gone over" (bottom of the list) → open it from the class list
+      { await page.click('#btn-view-back'); await page.waitForSelector('.t-row'); await page.$eval('.t-row[data-q="' + q[0] + '"]', e => e.click()); await page.waitForSelector('#go-mk-b'); }
       check(/2 students · \d tagged/.test(await page.$eval('#go-mk-b', e => e.textContent)), dev + ' · Q1 (both wrong): "Mistakes · 2 students · n tagged ▾"');
       await page.click('#go-mk-b'); await page.waitForSelector('#go-mkpop:not([hidden]) [data-mi="1"]');
       await shot(page, 'go68_class_pop' + tag);

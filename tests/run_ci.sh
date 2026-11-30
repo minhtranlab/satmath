@@ -42,4 +42,5 @@ run node spr108_test.js      # #108 grid-in by the official SAT entry rules (TZ 
 run node pen109_test.js      # #109 pen bar: 4 pens + 3 highlighters at the right end, tools left, ≥ 32 px, highlighters see-through + under the ink, default Blue
 run node asks109_test.js     # #109 Asked: filter by class / student (client side), top bar keeps the total, Resolve / Go over, kept for the session
 run node site109_test.js     # #109 Pages wrapper: manifest (standalone, white, icons), Apple tags, safe areas
+run node go111_test.js       # #111 empty level boxes, Finger draws off by default, blank paper in Go over, Resolve in the go-over bar + Undo, Asked row stays + Undo, Gone over group (+ back up, 30 days)
 echo "ALL SUITES PASSED"

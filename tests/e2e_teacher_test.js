@@ -134,8 +134,8 @@ const { setup, shot, englishOnly, login, waitMath, check, summary, sleep } = req
     await page.waitForSelector('[data-res]');
     check(/How\?/.test(await page.$eval('#t-body', e => e.innerText)), 'Asked: the note "How?" with its code');
     await page.click('[data-res]');
-    await page.waitForFunction(() => /No open questions/.test(document.querySelector('#t-body').innerText));
-    check(true, 'Resolve → inbox empty');
+    await page.waitForSelector('#t-asks tr.t-res [data-unres]');   // #111 the row stays, greyed, "Resolved · Undo"
+    check(!(await page.$('[data-res]')) && /Resolved/.test(await page.$eval('#t-asks', e => e.innerText)), 'Resolve → the row stays as "Resolved · Undo" (#111)');
     await page.click('#t-brand');
     await page.waitForSelector('[data-prof="FX-T03"]');
     await page.$eval('[data-prof="FX-T03"]', e => e.click());

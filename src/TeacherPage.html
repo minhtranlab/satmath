@@ -263,6 +263,14 @@
     var f = T.filter.toUpperCase();
     return T.cv.rows.filter(function (q) { return !f || [q.code, q.qid, q.cb_id].some(function (x) { return String(x || '').toUpperCase().indexOf(f) >= 0; }); });
   }
+  function rowHtml(q) {
+    return '<div class="t-row" data-q="' + esc(q.qid) + '" tabindex="0"><div class="t-rc">' + codeHtml(q.code, q.cb_id, true) + '</div>' +
+        '<div class="t-rm"><b>' + esc(q.subskill_name || q.skill_name) + '</b><span class="muted"> · ' + diffName(q.difficulty) + '</span><div class="t-sum">' + esc(q.summary) +
+        (q.untagged ? ' · <span class="t-untag">' + q.untagged + ' untagged</span>' : '') + '</div></div>' +
+        '<div class="t-rs">' + q.students.map(function (s) {
+          return '<span class="t-mini ' + (s.right1 ? 'right' : s.best ? 'fixed' : 'wrong') + '" title="' + esc(s.name + ' · ' + X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + esc(s.name.split(/\s+/)[0]) + (s.asked && s.ask_status === 'open' ? ' ?' : '') + (s.badge ? ' <b class="t-bt">' + s.badge + ' ' + X.mmss(s.time_s) + '</b>' : '') + '</span>';
+        }).join('') + '</div></div>';
+  }
   var GROUPS = { 1: 'Wrong on the first try', 2: 'Right on the first try, but asked', 3: 'Right, but slow', 4: 'Right, fast, nobody asked' };
   function renderTab() {
     var tb = $('#t-tabbody'), r = T.cv;
@@ -272,6 +280,10 @@
     if (T.tab === 'grid') { renderGrid(tb, rows); return; }
     var h = '';
     if (r.weak && r.weak.length) h += '<p class="t-weak">Weak sub-skills: ' + r.weak.map(function (w) { return '<span>' + dotHtml('r') + esc(w.name) + ' · ' + w.right + '/' + w.n + ' first try</span>'; }).join('') + '</p>';
+    // #111 gone-over questions leave their group → a folded "Gone over (n)" at the bottom, newest first; older than 30 days
+    // only with All time or a code search
+    var gone = rows.filter(function (q) { return q.gone && (T.filter || !q.gone_old); }).sort(function (a, b) { return b.gone_ms - a.gone_ms; });
+    rows = rows.filter(function (q) { return !q.gone; });
     var g = 0;
     rows.forEach(function (q, i) {
       if (q.group !== g) {
@@ -280,14 +292,12 @@
         var n = rows.filter(function (x) { return x.group === g; }).length;
         h += g === 4 ? '<details class="t-fold"><summary>' + GROUPS[g] + ' (' + n + ')</summary>' : '<h3 class="t-grp">' + GROUPS[g] + ' <span class="muted">' + n + '</span></h3>';
       }
-      h += '<div class="t-row" data-q="' + esc(q.qid) + '" tabindex="0"><div class="t-rc">' + codeHtml(q.code, q.cb_id, true) + '</div>' +
-        '<div class="t-rm"><b>' + esc(q.subskill_name || q.skill_name) + '</b><span class="muted"> · ' + diffName(q.difficulty) + '</span><div class="t-sum">' + esc(q.summary) +
-        (q.untagged ? ' · <span class="t-untag">' + q.untagged + ' untagged</span>' : '') + '</div></div>' +
-        '<div class="t-rs">' + q.students.map(function (s) {
-          return '<span class="t-mini ' + (s.right1 ? 'right' : s.best ? 'fixed' : 'wrong') + '" title="' + esc(s.name + ' · ' + X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + esc(s.name.split(/\s+/)[0]) + (s.asked && s.ask_status === 'open' ? ' ?' : '') + (s.badge ? ' <b class="t-bt">' + s.badge + ' ' + X.mmss(s.time_s) + '</b>' : '') + '</span>';
-        }).join('') + '</div></div>';
+      h += rowHtml(q);
     });
     if (g === 4) h += '</details>';
+    if (!rows.length && !gone.length) h += '<div class="empty">Nothing to go over in this period</div>';
+    if (gone.length) h += '<details class="t-fold t-gone"><summary>Gone over (' + gone.length + ')</summary>' + gone.map(rowHtml).join('') + '</details>';
+    rows = rows.concat(gone);
     tb.innerHTML = h;
     bindCopies(tb);
     $$('.t-row', tb).forEach(function (row) {
@@ -424,6 +434,14 @@
       } });
     return { old: old, resolved: res };
   }
+  /** #111 Resolve / open again one Ask (go-over top bar, Details): the data on screen first, then the queue. */
+  function resolveStu(row, s, reopen, again) {
+    var oa = row.asks, ob = s.ask_by || '';
+    save({ fn: 'resolveAsk', args: [s.set_id, row.qid, !!reopen], label: reopen ? 'Open the Ask again' : 'Resolve',
+      apply: function () { s.ask_status = reopen ? 'open' : 'resolved'; s.ask_by = reopen ? '' : 'teacher'; recount(row); if (again) again(); },
+      undo: function () { s.ask_status = reopen ? 'resolved' : 'open'; s.ask_by = ob; row.asks = oa; if (again) again(); },
+      done: function () { stale(/^(home|asks|cv\||prof\|)/); } });
+  }
   /** #68 "Set all to …": every student who missed it, one server call. */
   function tagAll(row, list, type, again) {
     var olds = list.map(function (s) { return { s: s, t: s.mistake_type || '', ask: s.ask_status, by: s.ask_by || '' }; });
@@ -465,37 +483,49 @@
     T.view = 'asks'; X.nav('t-asks'); closePanel();
     return load('asks', 'asksInbox', [], renderAsks, 'Loading the questions students asked…');
   }
-  function renderAsks(r) {
+  function renderAsks(r, again) {
     {
-      $('#t-asks-n').textContent = r.asks.length ? '(' + r.asks.length + ')' : '';   // the top bar = every open question
-      // #109 filter (this session only): Class (All classes + each class) and Student (All students + the class's students)
-      var F = T.askF = T.askF || { cls: '', st: '' }, cls = r.classes || [], sts = r.students || [];
+      if (!again) r.asks = r.asks.filter(function (a) { return !a._res; });   // #111 a resolved row stays until the teacher leaves / refreshes
+      var open = r.asks.filter(function (a) { return !a._res; });
+      $('#t-asks-n').textContent = open.length ? '(' + open.length + ')' : '';   // the top bar = every open question
+      // #109 filter (this session only): Class (All classes + each class) and Student; #111: only students with open questions + count
+      var F = T.askF = T.askF || { cls: '', st: '' }, cls = r.classes || [];
       if (F.cls && !cls.some(function (c) { return c.id === F.cls; })) F.cls = '';
-      var inC = F.cls ? cls.filter(function (c) { return c.id === F.cls; })[0].members : null;
-      var stOpts = sts.filter(function (x) { return !inC || inC.indexOf(x.code) >= 0; });
-      if (F.st && !stOpts.some(function (x) { return x.code === F.st; })) F.st = '';
-      var rows = r.asks.map(function (a, i) { return { a: a, i: i }; }).filter(function (x) {
-        return (!F.cls || (x.a.classes || []).indexOf(F.cls) >= 0) && (!F.st || x.a.student_code === F.st); });
+      var inCls = function (a) { return !F.cls || (a.classes || []).indexOf(F.cls) >= 0; };
+      var cnt = {}, nm = {}; open.filter(inCls).forEach(function (a) { cnt[a.student_code] = (cnt[a.student_code] || 0) + 1; nm[a.student_code] = a.student; });
+      var stOpts = Object.keys(cnt).map(function (c) { return { code: c, name: nm[c], n: cnt[c] }; }).sort(function (x, y) { return x.name.localeCompare(y.name); });
+      if (F.st && !stOpts.some(function (x) { return x.code === F.st; }) && !r.asks.some(function (a) { return a._res && a.student_code === F.st; })) F.st = '';
+      if (F.st && !stOpts.some(function (x) { return x.code === F.st; })) stOpts.push({ code: F.st, name: (r.asks.filter(function (a) { return a.student_code === F.st; })[0] || {}).student || F.st, n: 0 });
+      var rows = r.asks.map(function (a, i) { return { a: a, i: i }; }).filter(function (x) { return inCls(x.a) && (!F.st || x.a.student_code === F.st); });
       var h = '<h1>Asked</h1>';
       if (r.asks.length) h += '<div class="t-askf"><label>Class <select id="t-askf-c"><option value="">All classes</option>' + cls.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === F.cls ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
-        '<label>Student <select id="t-askf-s"><option value="">All students</option>' + stOpts.map(function (x) { return '<option value="' + esc(x.code) + '"' + (x.code === F.st ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
-        '<span class="muted" id="t-askf-n">' + rows.length + ' of ' + r.asks.length + '</span></div>';
+        '<label>Student <select id="t-askf-s"><option value="">All students</option>' + stOpts.map(function (x) { return '<option value="' + esc(x.code) + '"' + (x.code === F.st ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.n + ')</option>'; }).join('') + '</select></label>' +
+        '<span class="muted" id="t-askf-n">' + rows.filter(function (x) { return !x.a._res; }).length + ' of ' + open.length + '</span></div>';
       h += !r.asks.length ? '<div class="empty">No open questions. 🎉</div>' : !rows.length ? '<div class="empty">No open questions here.</div>' :
         '<table class="t-table" id="t-asks"><tr><th>Question</th><th>Student</th><th>Note</th><th>Set</th><th></th></tr>' + rows.map(function (x) {
         var a = x.a, i = x.i;
-        return '<tr><td>' + codeHtml(a.code) + '</td><td>' + esc(a.student) + '</td><td>' + (a.note ? '“' + esc(a.note) + '”' : '<span class="muted">(no note)</span>') + '</td><td class="muted">' + esc(a.set_title) + ' · ' + esc(a.date) + ' · ' + (a.right1 ? 'right' : a.best ? 'fixed later' : 'wrong') + '</td>' +
-          '<td class="t-rbtd"><span class="t-rowbtns"><button type="button" class="t-sb" data-res="' + i + '">Resolve</button><button type="button" class="t-sb go" data-open="' + i + '">Go over</button></span></td></tr>';
+        return '<tr' + (a._res ? ' class="t-res"' : '') + '><td>' + codeHtml(a.code) + '</td><td>' + esc(a.student) + '</td><td>' + (a.note ? '“' + esc(a.note) + '”' : '<span class="muted">(no note)</span>') + '</td><td class="muted">' + esc(a.set_title) + ' · ' + esc(a.date) + ' · ' + (a.right1 ? 'right' : a.best ? 'fixed later' : 'wrong') + '</td>' +
+          '<td class="t-rbtd"><span class="t-rowbtns">' + (a._res ? '<span class="t-resd">Resolved</span><button type="button" class="hz-link" data-unres="' + i + '">Undo</button>' :
+          '<button type="button" class="t-sb" data-res="' + i + '">Resolve</button><button type="button" class="t-sb go" data-open="' + i + '">Go over</button>') + '</span></td></tr>';
       }).join('') + '</table>';
       body().innerHTML = h; bindCopies(body());
       var fc = $('#t-askf-c'), fs = $('#t-askf-s');
-      if (fc) fc.onchange = function () { F.cls = fc.value; renderAsks(r); };
-      if (fs) fs.onchange = function () { F.st = fs.value; renderAsks(r); };
+      if (fc) fc.onchange = function () { F.cls = fc.value; renderAsks(r, true); };
+      if (fs) fs.onchange = function () { F.st = fs.value; renderAsks(r, true); };
+      var again2 = function () { if (T.view === 'asks') renderAsks(r, true); };
       $$('[data-open]', body()).forEach(function (b) { b.onclick = function () { var a = r.asks[+b.getAttribute('data-open')]; openGo([a.qid], a.qid, { back: 'Back to Asked', who: a.student, side: side('st:' + a.student_code, 's:' + a.set_id) }); }; });
       $$('[data-res]', body()).forEach(function (b) { b.onclick = function () {
-        var i = +b.getAttribute('data-res'), a = r.asks[i];
+        var a = r.asks[+b.getAttribute('data-res')];
         save({ fn: 'resolveAsk', args: [a.set_id, a.qid, false], label: 'Resolve',
-          apply: function () { r.asks.splice(r.asks.indexOf(a), 1); renderAsks(r); },
-          undo: function () { r.asks.splice(i, 0, a); if (T.view === 'asks') renderAsks(r); },
+          apply: function () { a._res = true; again2(); },
+          undo: function () { a._res = false; again2(); },
+          done: function () { stale(/^(home|cv\||prof\|)/); } });
+      }; });
+      $$('[data-unres]', body()).forEach(function (b) { b.onclick = function () {
+        var a = r.asks[+b.getAttribute('data-unres')];
+        save({ fn: 'resolveAsk', args: [a.set_id, a.qid, true], label: 'Open the Ask again',
+          apply: function () { a._res = false; again2(); },
+          undo: function () { a._res = true; again2(); },
           done: function () { stale(/^(home|cv\||prof\|)/); } });
       }; });
     }
@@ -927,7 +957,7 @@
     var brand = $('#t-brand'); if (brand) { brand.onclick = function () { showHome(); }; brand.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showHome(); } }; }   // #97 logo = home
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
   }
-  window.SMLT = { side: side, tag: tagStu, tagAll: tagAll, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
+  window.SMLT = { side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
   if (window.SMLX) init();
 })();
 </script>

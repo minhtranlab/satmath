@@ -2052,13 +2052,14 @@
     var h = '<span class="go-id"><b>' + esc(q.label || '') + '</b>' + (q.code ? ' <span class="muted">' + esc(q.code) + '</span>' : '') + '</span>';
     if (m) {
       h += '<span class="go-lv" role="group" aria-label="Level of this question">' + LV.map(function (x, i) {
-        return (i && i % 3 === 0 ? '<i class="go-sep">·</i>' : '') + '<label class="go-box' + (x === cur ? ' on' : '') + '" title="' + DN[x[0]] + ' ' + x[1] + '"><input type="checkbox" data-lv="' + x + '"' + (x === cur ? ' checked' : '') + '>' + x + '</label>';
+        // #111 (Minh): 9 empty boxes, no text — the tooltip names the level; checked = a filled box
+        return (i && i % 3 === 0 ? '<i class="go-sep">·</i>' : '') + '<label class="go-box' + (x === cur ? ' on' : '') + '" title="' + DN[x[0]] + ' ' + x[1] + '"><input type="checkbox" data-lv="' + x + '" aria-label="' + DN[x[0]] + ' ' + x[1] + '"' + (x === cur ? ' checked' : '') + '></label>';
       }).join('') + '</span>';
       if (m.cb_difficulty) h += '<span class="go-cb muted">' + (m.source === 'CB' ? 'CB: ' : 'Label: ') + (DN[m.cb_difficulty] || m.cb_difficulty) + (m.overridden && m.cb_difficulty + m.cb_level !== cur ? ' · changed' : '') + '</span>';
       if (G.undo && G.undo.qid === q.qid) h += '<button type="button" class="hz-link" id="go-undo">Undo</button>';
     }
     if (G.filter) h += '<label class="go-wo"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + '> Wrong only</label>';
-    h += '<span class="go-end">' + goMkHtml(G, q) +                       // #68 the mistake type, right before Details (kept together)
+    h += '<span class="go-end">' + goAskHtml(G, q) + goMkHtml(G, q) +   // #111 the open Ask + Resolve; #68 the mistake type, right before Details
       '<button type="button" class="btn-outline go-det" id="go-det">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>';
     var notes = [];
     if (m && m.placement) notes.push('Placement test item: the Placement forms keep their own levels — this level is for practice, Mixed and assignments.');
@@ -2097,7 +2098,7 @@
     var u = $('#go-undo'); if (u) u.onclick = function () { goLevel(q, G.undo.back, true); };
     var w = $('#go-wrong'); if (w) w.onchange = function () { G.wrong = w.checked; goShow(G, q.qid); };
     $('#go-det').onclick = function () { goDrawer(!G.drawer); };
-    goMkBind(G, q);
+    goMkBind(G, q); goAskBind(G, q);
     $('#go-stu').onclick = function () {
       G.shown[q.qid] = !G.shown[q.qid];
       if (G.shown[q.qid] && !G.rows && G.o.side) G.o.side.rows().then(function (r) { G.rows = r || []; goRefresh(); }).catch(function (e) { G.rows = []; toast(errMsg(e)); goRefresh(); });
@@ -2110,6 +2111,36 @@
     };
     var rb = $('#go-rat'); if (rb) rb.onclick = function () { goDrawer(true, true); };
     if (G.drawer) goDrawerFill(q);
+  }
+  /* ---------- #111 the student's Ask + Resolve in the go-over top bar ----------
+     One open Ask → "Asked: “note” [Resolve]"; several → "Asked · n students [Resolve all]" (each student also in Details).
+     After Resolve: "Resolved · Undo" in the same place (Undo opens the Ask(s) again, the server too). */
+  function goAsk(G, q) {
+    if (!G.rows || !window.SMLT || !window.SMLT.resolve) return null;
+    var row = G.rows.filter(function (r) { return r.qid === q.qid; })[0]; if (!row) return null;
+    var open = row.students.filter(function (s) { return s.asked && s.ask_status === 'open' && s.set_id; });
+    var done = ((G.resHere || {})[q.qid] || []).filter(function (s) { return s.ask_status === 'resolved'; });
+    return open.length || done.length ? { row: row, open: open, done: done } : null;
+  }
+  function goAskHtml(G, q) {
+    var a = goAsk(G, q); if (!a) return '';
+    if (!a.open.length) return '<span class="go-ask"><span class="go-ask-done">Resolved</span><button type="button" class="hz-link" id="go-ask-undo">Undo</button></span>';
+    var one = a.open.length === 1 ? a.open[0] : null;
+    var txt = one ? 'Asked' + (one.ask_note ? ': “' + esc(one.ask_note) + '”' : '') : 'Asked · ' + a.open.length + ' students';
+    var tip = a.open.map(function (s) { return s.name + (s.ask_note ? ': ' + s.ask_note : ''); }).join('\n');
+    return '<span class="go-ask"><span class="go-ask-n" title="' + esc(tip) + '">' + txt + '</span><button type="button" class="btn-outline" id="go-ask-res">' + (one ? 'Resolve' : 'Resolve all') + '</button></span>';
+  }
+  function goAskBind(G, q) {
+    var a = goAsk(G, q); if (!a) return;
+    var again = function () { if (VW && VW.go === G) goRefresh(); };
+    var r = $('#go-ask-res'); if (r) r.onclick = function () {
+      G.resHere = G.resHere || {}; G.resHere[q.qid] = a.open.slice();
+      a.open.forEach(function (s) { window.SMLT.resolve(a.row, s, false, again); });
+    };
+    var u = $('#go-ask-undo'); if (u) u.onclick = function () {
+      var list = a.done.slice(); G.resHere[q.qid] = [];
+      list.forEach(function (s) { window.SMLT.resolve(a.row, s, true, again); });
+    };
   }
   /* ---------- #68 mistake type in the go-over top bar ----------
      One student wrong / blank on try 1 → "Mistake [select]" (saved at once, "Saved ✓ · Undo" 5 s, keys 1–7).
@@ -2223,10 +2254,10 @@
      starts on, is kept in that pane's content coordinates, scrolls with it and stays in place when the divider is dragged.
      Select = a loop around strokes → dashed box → drag (inside the pane), Delete, Undo. */
   var PEN = { on: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], cvs: [], qid: null, penSeen: false, sel: [], lasso: null, lp: -1, ro: null, raf: 0 };
-  /* #107 iPad (Minh 26/11): Apple Pencil draws at once, a finger scrolls. A finger draws only until a Pencil has been seen in
-     this session (phones, iPads without a pen) — or always / never by the "✋ Finger draws" switch (kept on this device). */
+  /* #107 iPad (Minh 26/11): Apple Pencil draws at once, a finger scrolls. #111: a finger draws only when the "✋ Finger draws"
+     switch is on (kept on this device); nothing saved = off. */
   function penFingerPref() { try { return localStorage.getItem('sml_finger_draws') || ''; } catch (e) { return ''; } }
-  function penFingerDraws() { var p = penFingerPref(); return p === 'on' ? true : p === 'off' ? false : !PEN.penSeen; }
+  function penFingerDraws() { return penFingerPref() === 'on'; }      // #111: default OFF on every device (Pencil draws, a finger scrolls); the teacher's choice is kept
   function penFingerSync() {
     var on = penFingerDraws(), b = $('#pen-finger');
     $('#scr-test').classList.toggle('finger-scrolls', !on);

@@ -205,12 +205,13 @@ function classView(code, target, scope, fresh) {
     var r = latest[k], q = String(r.qid), Q = qrow[q] || {};
     var o = byQ[q] = byQ[q] || { qid: q, code: clean_(Q.code), cb_id: clean_(Q.cb_question_id), skill: clean_(r.skill) || clean_(Q.skill),
       subskill: clean_(r.subskill) || clean_(Q.subskill), difficulty: String(Q.difficulty || r.difficulty || ''), type: String(Q.type || 'mcq'),
-      n: 0, wrong1: 0, still: 0, asks: 0, extra: 0, slow: 0, slow_right: 0, untagged: 0, students: [] };
+      n: 0, wrong1: 0, still: 0, asks: 0, extra: 0, slow: 0, slow_right: 0, untagged: 0, done_ms: 0, students: [] };
     var p = String(r.profile), right1 = Number(r.try1_correct) === 1, best = Number(r.best_correct) === 1, nt = Number(r.n_tries) || 0;
     var ask = !!r.asked && String(r.ask_status) === 'open';
     o.n++; if (!right1) o.wrong1++; if (!best) o.still++; if (ask) o.asks++; o.extra += Math.max(0, nt - 1);
     if (p === 'SLOW_RIGHT' || p === 'SLOW_WRONG') o.slow++; if (p === 'SLOW_RIGHT') o.slow_right++;
     if (!right1 && !String(r.mistake_type || '').trim()) o.untagged++;
+    o.done_ms = Math.max(o.done_ms, toMs_(r.tagged_at) || 0, toMs_(r.resolved_at) || 0);   // #111 when it became gone over
     var tl = (tries[r.set_id + '|' + r.qid] || []).sort(function (a, b) { return Number(a.try_no) - Number(b.try_no); });
     o.students.push({ code: normCode_(r.student_code), name: names[normCode_(r.student_code)] || r.student_code, set_id: String(r.set_id),
       set_title: setTitle_(setOf[String(r.set_id)] || {}), date: dateStr_(r.submitted_at),
@@ -221,6 +222,16 @@ function classView(code, target, scope, fresh) {
       ask_status: String(r.ask_status || ''), mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note) });
   });
   var rows = priorityOrder_(Object.keys(byQ).map(function (k) { return byQ[k]; }), T.members.length === 1);
+  /* #111 "Gone over": every student wrong on try 1 has a mistake tag AND no Ask on it is open (a new wrong answer or Ask
+     brings it back up by itself). Listed at the bottom, newest first; gone over more than gone_over_days ago = not listed
+     unless "All time" or a code search (the page). Grid / Assignments unchanged. */
+  var goneDays = 30;
+  rows.forEach(function (r) {
+    r.gone = r.wrong1 > 0 && r.untagged === 0 && r.asks === 0;
+    r.gone_ms = r.gone ? r.done_ms : 0;
+    r.gone_old = r.gone && scope !== 'all' && !!r.done_ms && now - r.done_ms > goneDays * 86400000;
+    delete r.done_ms;
+  });
   rows.forEach(function (r) {
     r.skill_name = skillName_(r.skill); r.subskill_name = subskillName_(r.subskill);
     var bits = [r.wrong1 + ' of ' + r.n + ' wrong'];
