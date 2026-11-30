@@ -94,6 +94,7 @@ console.log('[server]');
       await s.click('#btn-check'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0); await sleep(250);
     }
     check(!!(await s.$('#btn-check')) && !(await s.$('#btn-pwt-next')) && !/Locked/.test(await s.$eval('#view-bar', e => e.innerText)), tries.length + ' wrong tries → still Check, no Next, no lock');
+    check(await s.$eval('#scr-test .q.on .q-ask', e => getComputedStyle(e).display) === 'none', 'no Ask teacher button in a session');
     await shot(s, 'pwt112_student_wrong');
     // teacher
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
