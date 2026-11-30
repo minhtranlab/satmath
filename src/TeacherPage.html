@@ -234,7 +234,7 @@
     var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(r.target.title) + '</h1>' +
       '<div class="t-chips">' + r.members.map(function (m) { return '<button type="button" class="t-chip" data-prof="' + esc(m.code) + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>' +
       '<div class="t-actions">' + (isCls ? (clsRow() && !clsRow().active ? '<button class="btn-blue" type="button" id="t-restore-cl">Restore class</button>' : '<button class="btn-outline" type="button" id="t-arch-cl">Archive class</button><button class="btn-outline" type="button" id="t-edit-cl">Edit class</button>') : '') +
-      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + refreshBtn() + '</div></div>';
+      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">' + ((r.pwt || []).length ? 'Live (' + r.pwt.length + ')' : 'Practise with teacher') + '</button>' : '') + refreshBtn() + '</div></div>';
     h += '<div class="t-bar"><label>Look at <select id="t-scope" class="field">' + r.scopes.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === r.scope ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select></label>' +
       '<input id="t-search" class="field" placeholder="Find a question: E326, M12, CB id…" autocomplete="off" value="' + esc(T.filter) + '"></div>';
     h += '<div class="t-tabs" role="tablist">' + [['go', 'What to go over'], ['grid', 'Grid'], ['asg', 'Assignments (' + r.assignments.length + ')']].map(function (t) {
@@ -247,6 +247,11 @@
     var ac = $('#t-arch-cl'); if (ac) ac.onclick = function () { archiveClass(cr(), true); };
     var rc = $('#t-restore-cl'); if (rc) rc.onclick = function () { archiveClass(cr(), false); };
     var na = $('#t-new-asg'); if (na) na.onclick = function () { openBuilder(r.target.kind === 'student' ? 'st:' + r.target.id : r.target.id); };
+    var pw = $('#t-pwt'); if (pw) pw.onclick = function () {
+      var live = r.pwt || [];
+      if (live.length === 1) { var m0 = r.members.filter(function (m) { return m.code === live[0].student_code; })[0]; pwtLiveOpen(live[0].session_id, m0 ? m0.name : ''); return; }
+      pwtStartDlg(r.members, live);
+    };
     $('#t-scope').onchange = function () { openClass(T.target, this.value, true); };
     var si = $('#t-search');
     si.oninput = function () { T.filter = si.value.trim(); renderTab(); };
@@ -477,6 +482,88 @@
     }; });
   }
 
+  /* ================= #110 Practise with teacher (Live) =================
+     Start: student (class screen) + skills or "Random — all skills" + start level → pwtStart → the Live view.
+     Live = the go-over of the student's open question (+ key on Show answer, pen) with a strip: who, scope, level, first try,
+     what is chosen / typed now, tries · Refresh (the only read) · Assign next · End (→ the normal result). */
+  var PWT = { skills: null };
+  function pwtSkills() { return PWT.skills ? Promise.resolve(PWT.skills) : call('pwtSkillList', A.code).then(function (r) { PWT.skills = r.skills; return r.skills; }); }
+  function pwtStartDlg(members, live) {
+    pwtSkills().then(function (sk) {
+      var doms = []; sk.forEach(function (x) { if (doms.indexOf(x.domain) < 0) doms.push(x.domain); });
+      var liveOf = {}; (live || []).forEach(function (l) { liveOf[l.student_code] = l; });
+      var html = (members.length > 1 ? '<label class="t-lab">Student<select class="field" name="who">' + members.map(function (m) { return '<option value="' + esc(m.code) + '">' + esc(m.name) + (liveOf[m.code] ? ' · live' : '') + '</option>'; }).join('') + '</select></label>' : '') +
+        '<label class="t-lab">Start level<select class="field" name="lv"><option value="E">Easy</option><option value="M" selected>Medium</option><option value="H">Hard</option></select></label>' +
+        '<p class="t-lab">Skills</p><div class="t-checks pwt-sk"><label class="pwt-all"><input type="checkbox" name="all" value="*"> <b>Random — all skills</b></label>' +
+        doms.map(function (d) { return '<p class="muted pwt-dom">' + esc(d) + '</p>' + sk.filter(function (x) { return x.domain === d; }).map(function (x) { return '<label><input type="checkbox" name="sk" value="' + esc(x.skill) + '"> ' + esc(x.name) + '</label>'; }).join(''); }).join('') + '</div>';
+      return dialog('Practise with teacher', html, [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Start', value: 1, check: function (v) { var ok = (v.all || []).length || (v.sk || []).length; if (!ok) toast('Pick skills or Random — all skills.', 2200); return ok; } }]).then(function (x) {
+        if (!x.v) return;
+        var who = x.vals.who || members[0].code, name = (members.filter(function (m) { return m.code === who; })[0] || members[0]).name;
+        var skills = (x.vals.all || []).length ? ['*'] : x.vals.sk;
+        toast('Starting…', 1500);
+        call('pwtStart', A.code, who, skills, x.vals.lv).then(function (r) { stale(/^(prof\||cv\|)/); pwtLiveOpen(r.session_id, name); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+      });
+    }).catch(function (e) { toast(X.errMsg(e), 3500); });
+  }
+  function pwtBack() { X.show('scr-teacher'); stale(/^(prof\||cv\|)/); window.SMLT.show(); }
+  function pwtLiveOpen(sid, who) {
+    toast('Loading the Live view…', 1500);
+    call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+  }
+  function pwtUI(sid, who) {
+    return {
+      refresh: function () { call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }).catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } }); },
+      assign: function () { pwtAssignDlg(sid, who); },
+      end: function () {
+        dialog('End this session?', '', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
+          if (!x.v) return;
+          call('pwtEnd', A.code, sid).then(function (r) {
+            stale(/^(home|prof\||cv\|)/);
+            if (r.submitted) { call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); }).catch(function (e) { toast(X.errMsg(e)); pwtBack(); }); }
+            else { toast('Ended · no answers', 2500); X.exitViewerQuiet && X.exitViewerQuiet(); pwtBack(); }
+          }).catch(function (e) { toast(X.errMsg(e), 3000); });
+        });
+      }
+    };
+  }
+  function pwtShow(sid, who, d, again) {
+    var ui = pwtUI(sid, who);
+    if (d.ended) { toast('This session has ended.', 2500); call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); }).catch(function () { pwtBack(); }); return; }
+    if (d.waiting) {                                                    // the student has not opened it yet: a small page, same buttons
+      X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = 'pwt';
+      var L = d.live;
+      body().innerHTML = '<button type="button" class="hz-link t-back" id="t-back">← Back</button><h1>Practise with teacher</h1>' +
+        '<p class="t-pwt-line"><b>' + esc(L.student) + '</b> · ' + esc(L.scope) + ' · ' + ({ E: 'Easy', M: 'Medium', H: 'Hard' }[L.level] || L.level) + (L.next ? ' · Next: <b>' + esc(L.next) + '</b>' : '') + '</p>' +
+        '<p class="muted" id="pw-wait">Waiting for the student · ' + new Date(L.now).toTimeString().slice(0, 5) + '</p>' +
+        '<div class="t-actions"><button type="button" class="btn-blue" id="pw-ref">Refresh</button><button type="button" class="btn-outline" id="pw-asg">Assign next</button><button type="button" class="btn-outline" id="pw-end">End</button></div>';
+      $('#t-back').onclick = function () { pwtBack(); };
+      $('#pw-ref').onclick = function () { this.disabled = true; this.textContent = 'Refreshing…'; ui.refresh(); };
+      $('#pw-asg').onclick = ui.assign; $('#pw-end').onclick = ui.end;
+      return;
+    }
+    var G = X.goState && X.goState();
+    if (again && G && G.o && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); return; }   // same question: only the strip
+    X.goOver(d, { sid: 'pwt', qid: d.live.qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, liveUI: ui, back: pwtBack });
+  }
+  function pwtAssignDlg(sid, who) {
+    pwtSkills().then(function (sk) {
+      var G = X.goState && X.goState(), L = (G && G.o && G.o.live) || {}, mine = L.skills && L.skills[0] !== '*' ? L.skills : [];
+      var opts = sk.slice().sort(function (a, b) { return (mine.indexOf(b.skill) >= 0) - (mine.indexOf(a.skill) >= 0); });
+      var html = '<label class="t-lab">Skill<select class="field" name="sk">' + opts.map(function (x) { return '<option value="' + esc(x.skill) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="t-lab">Level<select class="field" name="lv">' + ['E', 'M', 'H'].map(function (l) { return '<option value="' + l + '"' + (l === (L.level || 'M') ? ' selected' : '') + '>' + { E: 'Easy', M: 'Medium', H: 'Hard' }[l] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="t-lab">Or a code<input class="field" name="code" maxlength="20" placeholder="E326" autocomplete="off"></label>';
+      return dialog('Assign next', html, [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Assign', value: 1 }]).then(function (x) {
+        if (!x.v) return;
+        var spec = String(x.vals.code || '').trim() ? { code: String(x.vals.code).trim() } : { skill: x.vals.sk, level: x.vals.lv };
+        call('pwtAssign', A.code, sid, spec).then(function (r) {
+          toast('Next: ' + r.next, 2200);
+          var G2 = X.goState && X.goState(); if (G2 && G2.o && G2.o.live) { G2.o.live.next = r.next; X.goRefresh(); }
+          var w = $('#pw-wait'); if (w) pwtLiveOpen(sid, who);
+        }).catch(function (e) { toast(X.errMsg(e), 3500); });
+      });
+    });
+  }
+
   /* ================= Asked inbox ================= */
   function showAsks() {
     track(showAsks, '', 'asks');
@@ -541,7 +628,7 @@
     {
       var s = r.student, t = r.totals, pct = function (a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; };
       var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(s.name) + '</h1><div class="muted">' + stuCode(s.code) + ' · ' + esc(s.classes || 'no class') + (s.active ? '' : ' · <b>off</b>') + '</div></div>' +
-        '<div class="t-actions"><button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
+        '<div class="t-actions">' + (r.pwt ? '<button class="btn-blue" type="button" id="t-p-pwt" data-live="' + esc(r.pwt.session_id) + '">Live: practising</button>' : '<button class="btn-blue" type="button" id="t-p-pwt">Practise with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
       h += '<div class="t-stats"><div><b>' + t.answers + '</b>answers</div><div><b>' + pct(t.first_try_right, t.answers) + '</b>first try</div><div><b>' + pct(t.best_right, t.answers) + '</b>best</div>' +
         '<div><b>' + t.tries + '</b>tries</div><div><b>' + t.time_min + '</b>minutes</div><div><b>' + r.review_open + '</b>in Review</div><div><b>' + r.asks_open + '</b>asked</div></div>';
       h += recBox(s.code, r.recommend);
@@ -557,6 +644,7 @@
       $('#t-back').onclick = showHome; bindRefresh();
       $('#t-p-go').onclick = function () { openClass('st:' + s.code, 'all'); };
       $('#t-p-asg').onclick = function () { openBuilder('st:' + s.code); };
+      $('#t-p-pwt').onclick = function () { var lv = this.getAttribute('data-live'); if (lv) pwtLiveOpen(lv, s.name); else pwtStartDlg([{ code: s.code, name: s.name }]); };
       $('#t-p-act').onclick = function () { setStudent(r, { active: !s.active }); };
       $('#t-p-ren').onclick = function () {
         dialog('Rename', '<label class="t-lab">Name<input class="field" name="name" maxlength="60" value="' + esc(s.name) + '"></label>',

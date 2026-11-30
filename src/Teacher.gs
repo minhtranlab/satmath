@@ -253,7 +253,7 @@ function classView(code, target, scope, fresh) {
   });
   var assignments = asg.map(function (a) { return assignmentInfo_(a, names); });
   return { ok: true, target: { kind: T.kind, id: T.id, title: T.title }, members: T.members.map(function (c) { return { code: c, name: names[c] || c }; }),
-           scope: scope, scopes: scopes, rows: rows, weak: weak, assignments: assignments, n_sets: sets.length };
+           scope: scope, scopes: scopes, rows: rows, weak: weak, assignments: assignments, n_sets: sets.length, pwt: pwtOfStudents_(T.members) };
 }
 function assignmentInfo_(a, names) {
   var mem = targetMembers_(a), sets = readTable_('Sets').rows.filter(function (s) { return String(s.assignment_id) === String(a.assignment_id); });
@@ -436,7 +436,7 @@ function studentProfile(code, sc, fresh) {
     });
   var review = readTable_('Review').rows.filter(function (r) { return normCode_(r.student_code) === c && String(r.status) === 'open'; }).length;
   var my = mySkillsOf_(c, true);
-  return { ok: true, student: { code: c, name: String(st.name || ''), active: isYes_(st.active), classes: String(st.classes || '') },
+  return { ok: true, pwt: pwtOfStudents_([c])[0] || null, student: { code: c, name: String(st.name || ''), active: isYes_(st.active), classes: String(st.classes || '') },
            skills: skills, sets: sets, placements: placements, profiles: prof, mistakes: types, asks_open: asks, review_open: review,
            my: my, recommend: recommendFor_(my, review),
            totals: { answers: resp.length, first_try_right: resp.filter(function (r) { return Number(r.try1_correct) === 1; }).length,

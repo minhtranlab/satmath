@@ -438,6 +438,12 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 /* #62 teacher tools in the go-over: Notes pad (MathQuill) + pen on the question */
 .go-only, #notes-panel { display: none !important; }
 #scr-test.going .go-only { display: flex !important; }
+#scr-test.pwt #tool-pen { display: flex !important; }   /* #110 the student's pen in Practise with teacher (Notes stay the teacher's) */
+#scr-test.going #go-strip .gl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+#go-strip .gl-btns { display: inline-flex; gap: 8px; margin-left: auto; }
+#go-strip .gl-btns button { padding: 6px 12px; font-size: 14px; min-height: 32px; }
+#go-strip .gl-next b { font-family: ui-monospace, Menlo, monospace; }
+.pwt-row .pwt-card { border-color: var(--blue, #324dc7); }
 #scr-test.going #notes-panel.on { display: flex !important; flex-direction: column; }
 #pen-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 24px; background: #fff8e6; border-bottom: 1px solid var(--line-2); font-size: 14px; }
 #pen-bar[hidden] { display: none !important; }

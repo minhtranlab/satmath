@@ -337,6 +337,14 @@
       $('#home-hello').textContent = 'Hi ' + (r.first_name || A.student.name || '') + '. ' + ((r.assignments || []).length ? 'Here is your homework.' : 'What do you want to practise?');
       // #43 order (Minh 14 Nov): ① Assigned (focus card of mockup B, Pick up beside it) ② Practise by skill ③ Mixed Practice
       // ④ Review ⑤ History
+      if (r.pwt) {                                                       // #110 the teacher started a session: at the very top
+        var pc = el('article', { class: 'hz-focus pwt-card', id: 'pwt-card' });
+        pc.innerHTML = '<div><p class="hz-eyebrow">Practise with your teacher</p><h1>' + esc(r.pwt.scope) + '</h1>' +
+          '<ul class="hz-facts"><li><b>One</b> question at a time</li>' + (r.pwt.answered ? '<li><b>' + r.pwt.answered + '</b> answered</li>' : '') + '</ul></div>';
+        var pb = el('button', { class: 'hz-btn big', type: 'button', id: 'pwt-go' }, r.pwt.answered ? 'Continue' : 'Start');
+        pb.onclick = function () { openPwt(r.pwt.session_id); };
+        pc.appendChild(pb); box.appendChild(el('section', { class: 'hz-next pwt-row' })).appendChild(pc);
+      }
       var asgs = r.assignments || [], top = el('section', { class: 'hz-next', id: 'assigned-row' });
       if (asgs.length) top.appendChild(focusCard(asgs[0]));
       else top.appendChild(el('article', { class: 'hz-focus none', id: 'assigned' }, '<div><p class="hz-eyebrow">Assigned by your teacher</p><p class="sm-empty">No assignment right now.</p></div>'));
@@ -1919,6 +1927,7 @@
   function fixBar(q) {
     var bar = $('#view-bar'), max = VW.d.max_tries || 3, mcq = q.type !== 'spr';
     VW.t0[q.qid] = Date.now();
+    if (VW.pwt) { pwtBar(q); return; }                               // #110 Practise with teacher
     var state = q.status === 'fixed' ? '<span class="rv-st right">✓ Fixed</span>' :
                 q.status === 'locked' ? '<span class="rv-st wrong">Locked — added to your Review list.</span>' :
                 '<span class="muted">' + (mcq ? 'Try ' + (q.n_tries + 1) + ' of ' + max : 'Try ' + (q.n_tries + 1) + ' · no limit for grid-in') + '</span>';
@@ -1932,9 +1941,74 @@
     fixPrefetch(q);
     var ab = $('#btn-fix-ask'); if (ab) ab.onclick = function () { toggleAsk(q.qid); fixBar(q); };
   }
+  /* ---------- #110 Practise with teacher (student): one question at a time on the Fix screen ----------
+     Check = try 1 (the first try), then fix tries like Practice; Next question after a try; the teacher picks or assigns. */
+  function openPwt(sid) {
+    var scr = $('#scr-test'); scr.classList.add('viewing', 'pwt'); scr.classList.remove('ro', 'going');
+    $('#tb-title').textContent = 'Practise with teacher'; var vb = $('#view-bar'); if (vb) vb.innerHTML = '';
+    show('scr-test'); view('v-wait');
+    $('#v-wait').innerHTML = '<div class="page"><div class="spinner"></div><p class="lead center">Loading…</p></div>';
+    call('pwtOpen', A.code, sid).then(function (d) { pwtShowQ(sid, d); }).catch(function (e) { toast(errMsg(e), 4000); pwtHome(); });
+  }
+  function pwtHome() { exitViewer(true); }
+  function pwtEnded(r) {
+    $('#scr-test').classList.remove('pwt'); try { penSet(false); penRemove(); } catch (e) {}
+    VW = null; A.view = null; A.st = null; A.test = null; built = null; $('#scr-test').classList.remove('viewing', 'fixing');
+    if (r && r.submitted) openResult(r.session_id); else { A.homeAt = 0; showHome(); }
+  }
+  function pwtShowQ(sid, d) {
+    if (d.ended) { pwtEnded(d); return; }
+    if (d.empty) { modal('Practise with teacher', esc(d.msg || ''), [{ label: 'OK', value: 1 }]).then(pwtHome); return; }
+    var q = d.questions[0];
+    A.viewBack = pwtHome;
+    startViewer(d, sid, false, q.qid, true);
+    VW.pwt = d.pwt || {}; VW.pwtSid = sid;
+    $('#scr-test').classList.add('pwt');
+    $('#tb-title').textContent = 'Practise with teacher';
+    $('#btn-view-back').textContent = 'Home';
+  }
+  function pwtBar(q) {
+    var bar = $('#view-bar'), max = VW.d.max_tries || 3, mcq = q.type !== 'spr', P = VW.pwt || {};
+    if (PEN.qid !== q.qid) penNewQuestion(q.qid);
+    VW.t0[q.qid] = VW.t0[q.qid] || Date.now();
+    var state = q.status === 'right' ? '<span class="rv-st right">✓ Right</span>' : q.status === 'fixed' ? '<span class="rv-st right">✓ Fixed</span>' :
+                q.status === 'locked' ? '<span class="rv-st wrong">Locked — added to your Review list.</span>' :
+                '<span class="muted">' + (mcq ? 'Try ' + ((q.n_tries || 0) + 1) + ' of ' + max : 'Try ' + ((q.n_tries || 0) + 1)) + '</span>';
+    var msg = q.status === 'open' ? (VW.msg[q.qid] || '') : '';
+    bar.innerHTML = '<span><b>' + esc(q.label || '') + '</b></span>' + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
+      (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check">Check</button>' : '') +
+      ((q.n_tries || 0) >= 1 ? '<button type="button" class="' + (q.status === 'open' ? 'btn-outline' : 'btn-blue') + '" id="btn-pwt-next">Next question</button>' : '') +
+      '<span class="muted fix-best">First try: <b id="pwt-ft">' + (P.right || 0) + '/' + (P.answered || 0) + '</b></span>';
+    var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
+    var nb = $('#btn-pwt-next'); if (nb) nb.onclick = function () { pwtNextQ(nb); };
+  }
+  function pwtNextQ(btn) {
+    var sid = VW.pwtSid; btn.disabled = true; btn.textContent = 'Loading…';
+    whenSaved(function () {
+      call('pwtNext', A.code, sid).then(function (d) {
+        if (d && d.ok === false) { btn.disabled = false; btn.textContent = 'Next question'; toast(d.msg || 'Try again.', 2500); return; }
+        try { penSet(false); penRemove(); } catch (e) {}
+        pwtShowQ(sid, d);
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Next question'; toast(errMsg(e), 3000); });
+    });
+  }
+  // what the student has chosen / typed, for the teacher's Live (script cache only; sent ≤ once a second while it changes)
+  var PWT_TY = { last: '', t: 0 };
+  function pwtTypingSoon() {
+    if (!VW || !VW.pwt || PWT_TY.t) return;
+    PWT_TY.t = setTimeout(function () {
+      PWT_TY.t = 0; if (!VW || !VW.pwt) return;
+      var q = curQ(); if (!q) return;
+      var inp = $('.spr-in', qBox(q.qid)), v = q.type === 'spr' && inp ? inp.value.trim() : (pst().ans[q.qid] || '');
+      if (v === PWT_TY.last) return; PWT_TY.last = v;
+      call('pwtTyping', A.code, VW.pwtSid, q.qid, v).catch(function () {});
+    }, 1000);
+  }
+  document.addEventListener('click', function (e) { if (VW && VW.pwt && e.target.closest && e.target.closest('#qwrap')) pwtTypingSoon(); }, true);
+  document.addEventListener('input', function (e) { if (VW && VW.pwt && e.target.classList && e.target.classList.contains('spr-in')) pwtTypingSoon(); }, true);
   /** #43: the key of the open Fix question, fetched while the student thinks (one question at a time, encoded). */
   function fixPrefetch(q) {
-    if (!VW || !VW.fix || q.status !== 'open') return;
+    if (!VW || !VW.fix || VW.pwt || q.status !== 'open') return;
     VW.fk = VW.fk || {}; if (VW.fk[q.qid]) return;
     VW.fk[q.qid] = { pending: true };
     var sid = VW.sid;
@@ -1943,10 +2017,11 @@
   }
   function applyCheck(q, ans, r) {
     var ps = pst();
+    if (VW.pwt && !(q.n_tries > 0)) { VW.pwt.answered = (VW.pwt.answered || 0) + 1; if (r.correct) VW.pwt.right = (VW.pwt.right || 0) + 1; }   // #110 first try
     if (r.best) VW.best = r.best;
     q.status = r.status; q.tried = r.tried || q.tried; q.n_tries = r.n_tries || q.n_tries + 1; q.tries_left = r.tries_left;
     ps.elim[q.qid] = (q.tried || []).slice();
-    if (r.correct) { VW.msg[q.qid] = '<span class="rv-st right">✓ Fixed</span>'; q.answer = ans; }
+    if (r.correct) { VW.msg[q.qid] = '<span class="rv-st right">' + (r.status === 'right' ? '✓ Right' : '✓ Fixed') + '</span>'; q.answer = ans; }
     else if (r.status === 'locked') { VW.msg[q.qid] = ''; q.answer = ans; ps.ans[q.qid] = ans; }
     else { VW.msg[q.qid] = '<span class="rv-st wrong">✗ Not yet' + (q.type !== 'spr' ? ' — ' + r.tries_left + (r.tries_left === 1 ? ' try left' : ' tries left') : '') + '</span>';
            if (q.type !== 'spr') delete ps.ans[q.qid]; }
@@ -1972,7 +2047,8 @@
       var mine = { ok: true, correct: corr, status: corr ? 'fixed' : locked ? 'locked' : 'open', n_tries: n, tries_left: mcq ? Math.max(0, max - n) : null,
                    tried: (q.tried || []).concat(!corr && mcq ? [a] : []), best: VW.best ? { right: VW.best.right + (corr ? 1 : 0), n: VW.best.n } : null };
       var sid = VW.sid;
-      enqueue({ label: 'Your try', fn: 'checkTry', args: [A.code, sid, q.qid, ans, secs], apply: function () { applyCheck(q, ans, mine); },
+      if (VW.pwt) { if (!q.n_tries && corr) mine.status = 'right'; }
+      enqueue({ label: 'Your try', fn: VW.pwt ? 'pwtCheck' : 'checkTry', args: [A.code, sid, q.qid, ans, secs], apply: function () { applyCheck(q, ans, mine); },
         undo: function () {
           if (!VW || VW.sid !== sid) return;
           q.status = before.status; q.tried = before.tried; q.n_tries = before.n_tries; q.tries_left = before.tries_left; q.answer = before.answer;
@@ -1981,6 +2057,7 @@
         },
         done: function (r) {
           if (!VW || VW.sid !== sid || !r) return;
+          if (r.ended) { pwtEnded(r); return; }
           if (!r.ok) { toast(r.msg || 'Try again.', 2500); return; }
           if (r.correct !== mine.correct || r.status !== mine.status) applyCheck(q, ans, r);      // the server decides
           else if (r.best) { VW.best = r.best; var bb = $('#fix-best'); if (bb && curQ() && curQ().qid === q.qid) bb.textContent = r.best.right + '/' + r.best.n; }
@@ -1988,7 +2065,8 @@
       return;
     }
     btn.disabled = true;
-    call('checkTry', A.code, VW.sid, q.qid, ans, secs).then(function (r) {
+    call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs).then(function (r) {
+      if (r.ended) { pwtEnded(r); return; }
       if (!r.ok) { btn.disabled = false; toast(r.msg || 'Try again.', 2500); return; }
       applyCheck(q, ans, r);
     }).catch(function (e) { btn.disabled = false; toast(errMsg(e), 3000); });
@@ -2067,8 +2145,10 @@
     if (notes.length) h += '<span class="go-note">' + notes.join(' ') + '</span>';
     $('#view-bar').innerHTML = h;
     var one = G.rows ? goWho(G, q) : null, s1 = one && one.length === 1 ? one[0] : null;   // #66 one student: the time at once
+    var LIVE = G.o.live || null;                                         // #110 Practise with teacher: the Live view of one student
+    if (LIVE) $('#tb-title').textContent = 'Practise with teacher · Live';
     $('#fb-go').innerHTML = (s1 ? '<span class="go-time">Time ' + bdgT(s1.badge, s1.time_s, s1.norm_s, s1.total_s, s1.away_s) + '</span>' : '') +
-      '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>' +
+      (LIVE ? '' : '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>') +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.key.join(' or ')) + '</b></span>' + (k.rationale_html ? '<button type="button" class="hz-link" id="go-rat">CB explanation</button>' : '')
          : '<button type="button" class="btn-blue" id="go-show">Show answer</button>');
     // the strip above the bottom bar: what the student(s) entered (after "Student's answer")
@@ -2085,6 +2165,7 @@
           ' · ' + bdgT(s.badge, s.time_s, s.norm_s, s.total_s, s.away_s) + (s.badge ? ' ' + (s.badge === 'S' ? 'slow' : 'rushed') : '') + (s.away_s ? ' · left the window ' + durStr(s.away_s) : '') + '</span>';
       }).join('');
     }
+    if (LIVE) strip = pwtStrip(LIVE, k);
     $('#go-strip').innerHTML = strip;
     if (box) {
       $$('.ch', box).forEach(function (c) { c.classList.remove('rv-key'); });
@@ -2099,7 +2180,8 @@
     var w = $('#go-wrong'); if (w) w.onchange = function () { G.wrong = w.checked; goShow(G, q.qid); };
     $('#go-det').onclick = function () { goDrawer(!G.drawer); };
     goMkBind(G, q); goAskBind(G, q);
-    $('#go-stu').onclick = function () {
+    if (LIVE) pwtStripBind(G);
+    if ($('#go-stu')) $('#go-stu').onclick = function () {
       G.shown[q.qid] = !G.shown[q.qid];
       if (G.shown[q.qid] && !G.rows && G.o.side) G.o.side.rows().then(function (r) { G.rows = r || []; goRefresh(); }).catch(function (e) { G.rows = []; toast(errMsg(e)); goRefresh(); });
       goBar(q);
@@ -2111,6 +2193,24 @@
     };
     var rb = $('#go-rat'); if (rb) rb.onclick = function () { goDrawer(true, true); };
     if (G.drawer) goDrawerFill(q);
+  }
+  /* ---------- #110 Practise with teacher: the Live strip (read on Refresh only) ---------- */
+  function pwtStrip(L, k) {
+    var DNn = { E: 'Easy', M: 'Medium', H: 'Hard' }, st = { working: 'working', right: 'right ✓', fixed: 'fixed ✓', locked: 'locked', wrong: 'wrong ✗' }[L.state] || '';
+    var tries = (L.tries || []).map(function (t) { return esc(t.a || '–') + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' → ');
+    return '<div class="gl-row" id="go-live"><span class="gl-who"><b>' + esc(L.student) + '</b> · ' + esc(L.scope) + ' · ' + (DNn[L.level] || L.level) +
+      ' · First try ' + L.right + '/' + L.answered + '</span>' +
+      '<span class="gl-now">Now: ' + (L.typing ? '<b>' + esc(L.typing) + '</b>' + (L.typing_s !== undefined ? ' <span class="muted">' + durStr(L.typing_s) + ' ago</span>' : '') : '<span class="muted">—</span>') + '</span>' +
+      '<span class="gl-tries">Tries: ' + (tries || '<span class="muted">none</span>') + (st ? ' · ' + st : '') + '</span>' +
+      (L.next ? '<span class="gl-next">Next: <b>' + esc(L.next) + '</b></span>' : '') +
+      '<span class="gl-btns"><button type="button" class="btn-outline" id="gl-ref">Refresh</button><button type="button" class="btn-outline" id="gl-asg">Assign next</button><button type="button" class="btn-outline" id="gl-end">End</button></span>' +
+      '<span class="muted gl-at" id="gl-at">' + (L.now ? 'Updated ' + new Date(L.now).toTimeString().slice(0, 5) : '') + '</span></div>';
+  }
+  function pwtStripBind(G) {
+    var ui = G.o.liveUI || {};
+    var r = $('#gl-ref'); if (r) r.onclick = function () { r.disabled = true; r.textContent = 'Refreshing…'; if (ui.refresh) ui.refresh(); };
+    var a = $('#gl-asg'); if (a) a.onclick = function () { if (ui.assign) ui.assign(); };
+    var e = $('#gl-end'); if (e) e.onclick = function () { if (ui.end) ui.end(); };
   }
   /* ---------- #111 the student's Ask + Resolve in the go-over top bar ----------
      One open Ask → "Asked: “note” [Resolve]"; several → "Asked · n students [Resolve all]" (each student also in Details).
@@ -2759,6 +2859,10 @@
     if (A.st) A.viewZoom = A.st.zoom;
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
+    if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
+      penSet(false); penRemove(); PEN.qid = null; scr.classList.remove('pwt', 'fixing');
+      VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null; A.viewBack = null; A.homeAt = 0; showHome(); return;
+    }
     if (g) {                                                            // #50: back where the go-over was opened
       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); g.mkOpen = false; var mp = $('#go-mkpop'); if (mp) mp.hidden = true;
       var dr = $('#go-drawer'); if (dr) { dr.classList.remove('on'); dr.setAttribute('aria-hidden', 'true'); }
@@ -2798,7 +2902,13 @@
   function initTeacher() {
     // the teacher page (TeacherPage.html) uses these helpers of the student client
     window.SMLX = { ms: { html: msHtml, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
-                    figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT };
+                    figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
+                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
+                    exitViewerQuiet: function () {
+                      if (!(VW && VW.go)) return;
+                      penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
+                      $('#scr-test').classList.remove('viewing', 'going', 'ro', 'fixing'); VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null;
+                    } };
     if (window.SMLT) window.SMLT.init();
   }
 

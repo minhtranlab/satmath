@@ -515,7 +515,7 @@ function homeData(code) {
   domains.forEach(function (d) { delete d._s; });
   var sets = readTable_('Sets').rows.filter(function (s) { return normCode_(s.student_code) === codeN && !isHidden_(s); });
   var plSet = {}; sets.forEach(function (s) { if (String(s.kind) === 'placement') plSet[String(s.set_id)] = 1; });
-  var open = sets.filter(function (s) { return isOpenStatus_(s.status) && String(s.kind) !== 'assignment' && String(s.kind) !== 'placement'; }).map(function (s) {
+  var open = sets.filter(function (s) { return isOpenStatus_(s.status) && String(s.kind) !== 'assignment' && String(s.kind) !== 'placement' && String(s.kind) !== PWT_KIND; }).map(function (s) {
     var stt = parseState_(s) || {}, ps = (stt.parts || {})[SET_PART] || {}, nAns = Object.keys(ps.ans || {}).length;
     return { set_id: String(s.set_id), kind: String(s.kind || 'practice'), skill: String(s.skill || ''), sub: clean_(s.subskill || ''), title: setTitle_(s), n: Number(s.n) || 0, answered: nAns, started: dateStr_(s.created_at) };
   });
@@ -533,5 +533,7 @@ function homeData(code) {
   var nReview = openReviewRows_(codeN).length;
   return { ok: true, first_name: String(st.name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || '', domains: domains,
            assignments: assignmentsFor_(codeN, sets), open: open, history: history, sizes: sizes,
-           review: { open: nReview, next: Math.min(REVIEW_SET_SIZE, nReview) } };
+           review: { open: nReview, next: Math.min(REVIEW_SET_SIZE, nReview) },
+           pwt: (function () { var t = pwtLiveOf_(codeN); return t ? { session_id: String(t.session_id), scope: pwtScopeName_(t), started: dateStr_(t.created_at),
+                                                                      answered: responsesOf_(t.session_id).length } : null; })() };
 }
