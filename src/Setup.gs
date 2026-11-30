@@ -31,7 +31,7 @@ var TABS_ = [
   ['Modules', ['set_id', 'student_code', 'assignment_id', 'test_id', 'mode', 'module', 'n', 'levels', 'subs', 'stats', 'raw', 'by_domain', 'route', 'cb_raw',
                'score_lo', 'score_hi', 'score_mid', 'built_at', 'finished_at']],
   ['Item_Forms', ['qid', 'form', 'fig', 'words']],
-  ['Teacher_Sessions', ['session_id', 'student_code', 'skills', 'start_level', 'level_now', 'status', 'current_qid', 'next_qid', 'good_streak', 'created_at', 'ended_at']],
+  ['Teacher_Sessions', ['session_id', 'student_code', 'skills', 'start_level', 'level_now', 'status', 'current_qid', 'next_qid', 'good_streak', 'created_at', 'ended_at', 'revealed_qid', 'plan']],
   ['Gridin_Keys', ['qid', 'code', 'batch', 'key', 'accepted', 'problem', 'show_answer', 'checked_at']],
   ['Gridin_Regrade', ['student', 'kind', 'qid', 'code', 'submitted_at', 'what', 'answer', 'was', 'now', 'applied']],
   ['Skill_Summary', ['student_code', 'skill', 'subskill', 'n_seen', 'n_try1', 'n_try1_right', 'try1_pct', 'best_pct', 'last5_pct',

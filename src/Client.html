@@ -1952,6 +1952,7 @@
   }
   function pwtHome() { exitViewer(true); }
   function pwtEnded(r) {
+    pwtPollStop();
     $('#scr-test').classList.remove('pwt'); try { penSet(false); penRemove(); } catch (e) {}
     VW = null; A.view = null; A.st = null; A.test = null; built = null; $('#scr-test').classList.remove('viewing', 'fixing');
     if (r && r.submitted) openResult(r.session_id); else { A.homeAt = 0; showHome(); }
@@ -1963,25 +1964,64 @@
     A.viewBack = pwtHome;
     startViewer(d, sid, false, q.qid, true);
     VW.pwt = d.pwt || {}; VW.pwtSid = sid;
+    pwtPollStart();
     $('#scr-test').classList.add('pwt');
     $('#tb-title').textContent = 'Practise with teacher';
     $('#btn-view-back').textContent = 'Home';
   }
   function pwtBar(q) {
-    var bar = $('#view-bar'), max = VW.d.max_tries || 3, mcq = q.type !== 'spr', P = VW.pwt || {};
+    var bar = $('#view-bar'), P = VW.pwt || {};
     if (PEN.qid !== q.qid) penNewQuestion(q.qid);
     VW.t0[q.qid] = VW.t0[q.qid] || Date.now();
     var state = q.status === 'right' ? '<span class="rv-st right">✓ Right</span>' : q.status === 'fixed' ? '<span class="rv-st right">✓ Fixed</span>' :
-                q.status === 'locked' ? '<span class="rv-st wrong">Locked — added to your Review list.</span>' :
-                '<span class="muted">' + (mcq ? 'Try ' + ((q.n_tries || 0) + 1) + ' of ' + max : 'Try ' + ((q.n_tries || 0) + 1)) + '</span>';
+                q.status === 'revealed' ? '<span class="rv-st wrong">Answer shown</span>' :
+                '<span class="muted">Try ' + ((q.n_tries || 0) + 1) + '</span>';
     var msg = q.status === 'open' ? (VW.msg[q.qid] || '') : '';
+    var can = q.can_next || q.status === 'right' || q.status === 'fixed' || !!q.reveal;   // #112 right (or shown by the teacher) before Next
     bar.innerHTML = '<span><b>' + esc(q.label || '') + '</b></span>' + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
-      (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check">Check</button>' : '') +
-      ((q.n_tries || 0) >= 1 ? '<button type="button" class="' + (q.status === 'open' ? 'btn-outline' : 'btn-blue') + '" id="btn-pwt-next">Next question</button>' : '') +
+      (q.reveal ? '<span class="go-key" id="pwt-key">Correct answer: <b>' + esc((q.reveal.key || []).join(' or ')) + '</b></span>' : '') +
+      (q.status === 'open' || q.status === 'revealed' ? '<button type="button" class="btn-' + (can ? 'outline' : 'blue') + '" id="btn-check">Check</button>' : '') +
+      (can ? '<button type="button" class="btn-blue" id="btn-pwt-next">Next question</button>' : '') +
       '<span class="muted fix-best">First try: <b id="pwt-ft">' + (P.right || 0) + '/' + (P.answered || 0) + '</b></span>';
     var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
     var nb = $('#btn-pwt-next'); if (nb) nb.onclick = function () { pwtNextQ(nb); };
+    pwtRevealShow(q);
   }
+  /** #112 the teacher's "Show answer to student": the key on the choice + the CB explanation under the question. */
+  function pwtRevealShow(q) {
+    var box = qBox(q.qid); if (!box || !q.reveal) return;
+    var keys = (q.reveal.keys || []).map(function (k) { return String(k).toUpperCase(); });
+    $$('.ch-row', box).forEach(function (row) { var c = $('.ch', row); if (c) c.classList.toggle('rv-key', keys.indexOf(row.getAttribute('data-l')) >= 0); });
+    if (q.reveal.rationale_html && !$('.pwt-rat', box)) {
+      var host = $('.q-side', box) || box, d = el('div', { class: 'pwt-rat' }, '<h4>Explanation</h4>' + q.reveal.rationale_html);
+      host.appendChild(d); try { typeset(d); } catch (e) {}
+    }
+  }
+  /* #112 the student page checks the session every ≈3 s (script cache only; paused while the tab is hidden; stops when the
+     session ends or the student leaves it): the teacher's "Show answer to student" appears without pressing anything. */
+  var PWT_POLL = { id: 0, n: 0, t0: 0, busy: false };
+  function pwtPollStart() {
+    pwtPollStop(); PWT_POLL.t0 = PWT_POLL.t0 || Date.now();
+    PWT_POLL.id = setInterval(function () {
+      if (!VW || !VW.pwt || document.hidden || PWT_POLL.busy) { if (!VW || !VW.pwt) pwtPollStop(); return; }
+      var sid = VW.pwtSid, q = curQ(); if (!q) return;
+      PWT_POLL.busy = true; PWT_POLL.n++;
+      call('pwtPoll', A.code, sid).then(function (r) {
+        PWT_POLL.busy = false;
+        if (!VW || VW.pwtSid !== sid || !r || r.none) return;
+        if (r.ended) { pwtPollStop(); return; }
+        if (r.revealed && r.qid === q.qid && !q.reveal) {
+          call('pwtOpen', A.code, sid).then(function (d) {
+            var nq = d && d.questions && d.questions[0];
+            if (!nq || !VW || VW.pwtSid !== sid || nq.qid !== q.qid) return;
+            q.reveal = nq.reveal; q.revealed = true; q.can_next = true; if (q.status === 'open') q.status = 'revealed';
+            if (curQ() && curQ().qid === q.qid) pwtBar(q);
+          }).catch(function () {});
+        }
+      }).catch(function () { PWT_POLL.busy = false; });
+    }, 3000);
+  }
+  function pwtPollStop() { if (PWT_POLL.id) clearInterval(PWT_POLL.id); PWT_POLL.id = 0; }
   function pwtNextQ(btn) {
     var sid = VW.pwtSid; btn.disabled = true; btn.textContent = 'Loading…';
     whenSaved(function () {
@@ -2020,10 +2060,11 @@
     if (VW.pwt && !(q.n_tries > 0)) { VW.pwt.answered = (VW.pwt.answered || 0) + 1; if (r.correct) VW.pwt.right = (VW.pwt.right || 0) + 1; }   // #110 first try
     if (r.best) VW.best = r.best;
     q.status = r.status; q.tried = r.tried || q.tried; q.n_tries = r.n_tries || q.n_tries + 1; q.tries_left = r.tries_left;
+    if (VW.pwt) { q.can_next = !!r.can_next || r.correct || !!q.reveal; if (q.reveal && r.status === 'open') q.status = 'revealed'; }
     ps.elim[q.qid] = (q.tried || []).slice();
     if (r.correct) { VW.msg[q.qid] = '<span class="rv-st right">' + (r.status === 'right' ? '✓ Right' : '✓ Fixed') + '</span>'; q.answer = ans; }
     else if (r.status === 'locked') { VW.msg[q.qid] = ''; q.answer = ans; ps.ans[q.qid] = ans; }
-    else { VW.msg[q.qid] = '<span class="rv-st wrong">✗ Not yet' + (q.type !== 'spr' ? ' — ' + r.tries_left + (r.tries_left === 1 ? ' try left' : ' tries left') : '') + '</span>';
+    else { VW.msg[q.qid] = '<span class="rv-st wrong">✗ Not yet' + (q.type !== 'spr' && !VW.pwt ? ' — ' + r.tries_left + (r.tries_left === 1 ? ' try left' : ' tries left') : '') + '</span>';
            if (q.type !== 'spr') delete ps.ans[q.qid]; }
     if (curQ() && curQ().qid === q.qid) {
       refreshQ(q.qid);
@@ -2203,14 +2244,31 @@
       '<span class="gl-now">Now: ' + (L.typing ? '<b>' + esc(L.typing) + '</b>' + (L.typing_s !== undefined ? ' <span class="muted">' + durStr(L.typing_s) + ' ago</span>' : '') : '<span class="muted">—</span>') + '</span>' +
       '<span class="gl-tries">Tries: ' + (tries || '<span class="muted">none</span>') + (st ? ' · ' + st : '') + '</span>' +
       (L.next ? '<span class="gl-next">Next: <b>' + esc(L.next) + '</b></span>' : '') +
-      '<span class="gl-btns"><button type="button" class="btn-outline" id="gl-ref">Refresh</button><button type="button" class="btn-outline" id="gl-asg">Assign next</button><button type="button" class="btn-outline" id="gl-end">End</button></span>' +
-      '<span class="muted gl-at" id="gl-at">' + (L.now ? 'Updated ' + new Date(L.now).toTimeString().slice(0, 5) : '') + '</span></div>';
+      '<span class="gl-btns">' + (L.revealed ? '<span class="gl-rev">Answer shown to the student</span>' : '<button type="button" class="btn-outline" id="gl-rev">Show answer to student</button>') +
+      '<button type="button" class="btn-outline" id="gl-ref">Refresh</button><button type="button" class="btn-outline" id="gl-asg">Assign next</button><button type="button" class="btn-outline" id="gl-end">End</button></span>' +
+      '<span class="muted gl-at" id="gl-at">' + (L.now ? 'Updated ' + new Date(L.now).toTimeString().slice(0, 5) : '') + '</span></div>' + pwtUpHtml(L);
+  }
+  /** #112 "Up next": the next 3 the app plans (skill · level · code, no answer); change skill / level, or Swap. */
+  function pwtUpHtml(L) {
+    var up = L.upnext || []; if (!up.length) return '';
+    var sk = (L.skill_opts || []), lv = { E: 'Easy', M: 'Medium', H: 'Hard' };
+    return '<div class="gl-up" id="gl-up"><span class="gl-uph">Up next</span>' + up.map(function (x) {
+      var opts = sk.some(function (o) { return o.skill === x.skill; }) ? sk : [{ skill: x.skill, name: x.skill_name }].concat(sk);
+      return '<span class="gl-slot" data-up="' + x.i + '"><b>' + (x.i + 1) + '.</b> <span class="gl-code">' + esc(x.code) + '</span>' +
+        '<select class="gl-sk" data-upsk="' + x.i + '" aria-label="Skill">' + opts.map(function (o) { return '<option value="' + esc(o.skill) + '"' + (o.skill === x.skill ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>' +
+        '<select class="gl-lv" data-uplv="' + x.i + '" aria-label="Level">' + ['E', 'M', 'H'].map(function (l) { return '<option value="' + l + '"' + (l === x.level ? ' selected' : '') + '>' + lv[l] + '</option>'; }).join('') + '</select>' +
+        '<button type="button" class="hz-link" data-upsw="' + x.i + '">Swap</button></span>';
+    }).join('') + '</div>';
   }
   function pwtStripBind(G) {
     var ui = G.o.liveUI || {};
     var r = $('#gl-ref'); if (r) r.onclick = function () { r.disabled = true; r.textContent = 'Refreshing…'; if (ui.refresh) ui.refresh(); };
     var a = $('#gl-asg'); if (a) a.onclick = function () { if (ui.assign) ui.assign(); };
     var e = $('#gl-end'); if (e) e.onclick = function () { if (ui.end) ui.end(); };
+    var rv = $('#gl-rev'); if (rv) rv.onclick = function () { rv.disabled = true; rv.textContent = 'Showing…'; if (ui.reveal) ui.reveal(); };
+    $$('[data-upsk]').forEach(function (x) { x.onchange = function () { if (ui.plan) ui.plan(+x.getAttribute('data-upsk'), { skill: x.value }); }; });
+    $$('[data-uplv]').forEach(function (x) { x.onchange = function () { if (ui.plan) ui.plan(+x.getAttribute('data-uplv'), { level: x.value }); }; });
+    $$('[data-upsw]').forEach(function (x) { x.onclick = function () { if (ui.plan) ui.plan(+x.getAttribute('data-upsw'), { swap: true }); }; });
   }
   /* ---------- #111 the student's Ask + Resolve in the go-over top bar ----------
      One open Ask → "Asked: “note” [Resolve]"; several → "Asked · n students [Resolve all]" (each student also in Details).
@@ -2860,6 +2918,7 @@
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
+      pwtPollStop();
       if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
       penSet(false); penRemove(); PEN.qid = null; scr.classList.remove('pwt', 'fixing');
       VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null; A.viewBack = null; A.homeAt = 0; showHome(); return;
@@ -2905,6 +2964,7 @@
     window.SMLX = { ms: { html: msHtml, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
                     goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
+                    pwtPollStats: function () { return { n: PWT_POLL.n, t0: PWT_POLL.t0, on: !!PWT_POLL.id }; },
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';

@@ -35,11 +35,13 @@ function resultView_(s, rows, asTeacher) {
  *  (like Test Zone groups by module), labels "M1 Q3"; everything else (skills, types, times, fix, asked) is the same code. */
 function resultCore_(s, rows, asTeacher, mp) {
   rows = rows.slice().sort(function (a, b) { return (Number(a._m) || 0) - (Number(b._m) || 0) || Number(a.order) - Number(b.order); });
-  var n = rows.length;
+  var n = rows.length, pwt = String(s.kind) === PWT_KIND;
+  // #112 Practise with teacher: ONLY the first try counts (a later right = no credit; the teacher may have helped)
+  var cred = function (r) { return Number(pwt ? r.try1_correct : r.best_correct) === 1; };
   var first = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length;
-  var best = rows.filter(function (r) { return Number(r.best_correct) === 1; }).length;
+  var best = rows.filter(cred).length;
   var ref = function (r) {
-    var o = { qid: String(r.qid), code: r._lab || 'Q' + r.order, status: qStatusOf_(r), badge: qBadge_(String(r.profile)) };
+    var o = { qid: String(r.qid), code: r._lab || 'Q' + r.order, status: pwt && String(r.profile) !== 'BLANK' ? (cred(r) ? 'right' : 'wrong') : qStatusOf_(r), badge: qBadge_(String(r.profile)) };
     if (asTeacher) { o.t = Math.round(Number(r.time_try1_sec) || 0); o.nm = normSec_(r); }     // #66 teacher: S · 2:35
     return o;
   };
@@ -52,12 +54,12 @@ function resultCore_(s, rows, asTeacher, mp) {
     var d = tree[dom];
     if (!d.sk[sk]) { d.sk[sk] = { name: skillName_(sk) || sk || 'Other', right: 0, n: 0, it: {}, items: [] }; d.list.push(d.sk[sk]); }
     var k = d.sk[sk];
-    k.n++; if (Number(r.best_correct) === 1) k.right++;
+    k.n++; if (cred(r)) k.right++;
     var key = ss || '-';
     if (!k.it[key]) { k.it[key] = { name: ss ? subskillName_(ss) : 'Other', right: 0, n: 0, missed: [], slow: [] }; k.items.push(k.it[key]); }
     var it = k.it[key];
     it.n++;
-    if (Number(r.best_correct) === 1) { it.right++; if (String(r.profile) === 'SLOW_RIGHT') it.slow.push(ref(r)); }
+    if (cred(r)) { it.right++; if (String(r.profile) === 'SLOW_RIGHT') it.slow.push(ref(r)); }
     else it.missed.push(ref(r));
   });
   var groups = order.map(function (dk) {

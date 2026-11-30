@@ -39,47 +39,93 @@ function pwtStart(code, studentCode, skills, level) {
                               created_at: now, status: 'in_progress', events_saved: 0, last_saved_at: now }]);
     appendObjects_('Teacher_Sessions', [{ session_id: sid, student_code: codeN, skills: txt_(skills.join(',')), start_level: level, level_now: level,
                                           status: 'live', current_qid: '', next_qid: '', good_streak: 0, created_at: now, ended_at: '' }]);
+    pwtState_({ session_id: sid, student_code: codeN, current_qid: '', revealed_qid: '', status: 'live' });
     return { ok: true, session_id: sid, student: String(st.name || codeN), scope: pwtScopeName_({ skills: skills.join(',') }), level: level };
   } finally { lock.releaseLock(); }
 }
 
-/** The next question of a session: the teacher's "Assign next" first, else the app's pick (scope × level). */
-function pwtPick_(t, s) {
+/** The app's pick for a session (scope × level). opts: {exclude: {qid: 1}, skill, level, counts: {skill: n}} — skill / level
+ *  pin one slot of "Up next"; exclude = the session's questions + the other planned ones. */
+function pwtPick_(t, s, opts) {
+  opts = opts || {};
   var codeN = normCode_(t.student_code), used = {}, twins = {}, perSkill = {};
   var lib = {}; livePool_().forEach(function (r) { lib[String(r.qid)] = r; });
-  setQids_(s).forEach(function (q) { used[q] = 1; var r = lib[q]; if (r) { if (r.twin_group) twins[String(r.twin_group)] = 1; perSkill[clean_(r.skill)] = (perSkill[clean_(r.skill)] || 0) + 1; } });
-  var nx = clean_(t.next_qid);
-  if (nx && !used[nx] && libQuestions_([nx]).length) return { qid: nx, assigned: true };
-  var sk = pwtSkills_(t), all = sk[0] === '*';
+  var take = function (q) { used[q] = 1; var r = lib[q]; if (r) { if (r.twin_group) twins[String(r.twin_group)] = 1; perSkill[clean_(r.skill)] = (perSkill[clean_(r.skill)] || 0) + 1; } };
+  setQids_(s).forEach(take); Object.keys(opts.exclude || {}).forEach(take);
+  var sk = opts.skill ? [opts.skill] : pwtSkills_(t), all = sk[0] === '*';
   var pool = livePool_().filter(function (r) { return (all || sk.indexOf(clean_(r.skill)) >= 0) && profServes_(clean_(r.skill), r.difficulty) && !used[String(r.qid)] && !(r.twin_group && twins[String(r.twin_group)]); });
   if (!pool.length) return null;
-  var hist = historyOf_(codeN), now = Date.now(), S = getSettings_(), seed = seedOf_(String(s.set_id) + '|' + setQids_(s).length);
+  var hist = historyOf_(codeN), now = Date.now(), S = getSettings_(), seed = seedOf_(String(s.set_id) + '|' + setQids_(s).length + '|' + Object.keys(opts.exclude || {}).join(','));
   var rnd = {}; shuffle_(pool.slice(), seed).forEach(function (r, i) { rnd[String(r.qid)] = i; });
   var skillsHere = {}; pool.forEach(function (r) { skillsHere[clean_(r.skill)] = 1; });
   var order = shuffle_(Object.keys(skillsHere), seed).sort(function (a, b) { return (perSkill[a] || 0) - (perSkill[b] || 0); });   // the skill least used so far
-  var lvl = String(t.level_now || t.start_level || 'M'), want = [lvl].concat(NEIGHBOUR_[lvl] || []);
+  var lvl = String(opts.level || t.level_now || t.start_level || 'M'), want = [lvl].concat(NEIGHBOUR_[lvl] || []);
   var cls = function (r) { var h = hist[String(r.qid)]; return !h ? 0 : (!h.last_right && now - h.last_ms >= S.retry_wait_days * 86400000) ? 1 : 2; };   // unseen → wrong long ago → seen
-  for (var w = 0; w < want.length; w++) {                            // the session level first (any skill, least used first), then a neighbour
+  for (var w = 0; w < want.length; w++) {                            // the level first (any skill, least used first), then a neighbour
     for (var i = 0; i < order.length; i++) {
       var c = pool.filter(function (r) { return clean_(r.skill) === order[i] && String(r.difficulty).toUpperCase() === want[w]; });
       if (!c.length) continue;
       c.sort(function (a, b) { return cls(a) - cls(b) || rnd[String(a.qid)] - rnd[String(b.qid)]; });
-      return { qid: String(c[0].qid) };
+      return { qid: String(c[0].qid), skill: clean_(c[0].skill), level: String(c[0].difficulty).toUpperCase() };
     }
   }
   pool.sort(function (a, b) { return cls(a) - cls(b) || rnd[String(a.qid)] - rnd[String(b.qid)]; });
-  return { qid: String(pool[0].qid) };
+  return { qid: String(pool[0].qid), skill: clean_(pool[0].skill), level: String(pool[0].difficulty).toUpperCase() };
+}
+
+/* #112 "Up next": the next PWT_PLAN questions the app plans ([{qid, skill, level, fixed}] in Teacher_Sessions.plan). A slot the
+   teacher changed (skill / level / Swap) is fixed; the others follow the session level and are re-planned when it moves. */
+var PWT_PLAN = 3;
+function pwtPlanOf_(t) { try { var p = JSON.parse(clean_(t.plan) || '[]'); return Array.isArray(p) ? p : []; } catch (e) { return []; } }
+function pwtPlanFill_(t, s, plan) {
+  var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
+  var lvl = String(t.level_now || t.start_level || 'M');
+  var ok = function (x) { return x && x.qid && !used[x.qid] && (x.fixed || x.want === lvl) && libQuestions_([x.qid]).length; };   // a free slot follows the session level
+  var cur = (plan || []).slice(0, PWT_PLAN).map(function (x) { return ok(x) ? x : null; }), out = [];
+  for (var i = 0; i < PWT_PLAN; i++) {
+    if (cur[i]) { out.push(cur[i]); continue; }
+    var ex = {}; out.concat(cur.slice(i + 1)).forEach(function (y) { if (y) ex[y.qid] = 1; });
+    var p = pwtPick_(t, s, { exclude: ex });
+    if (p) out.push({ qid: p.qid, skill: p.skill, level: p.level, want: lvl, fixed: false });
+  }
+  return out;
+}
+function pwtPlanSave_(t, plan) { updateRow_('Teacher_Sessions', t._row, { plan: txt_(JSON.stringify(plan)) }); t.plan = JSON.stringify(plan); }
+function pwtPlanView_(plan) {
+  var rows = {}; questionRows_().forEach(function (r) { rows[String(r.qid)] = r; });
+  return plan.map(function (x, i) { var r = rows[x.qid] || {}; return { i: i, code: clean_(r.code) || x.qid, skill: x.skill, skill_name: skillName_(x.skill) || x.skill, level: x.level, fixed: !!x.fixed }; });
+}
+
+/* #112 the session state the student page checks every ≈3 s: the script CACHE only (never the Sheet). */
+function pwtState_(t, extra) {
+  var st = { code: normCode_(t.student_code), qid: clean_(t.current_qid), revealed: !!clean_(t.revealed_qid) && clean_(t.revealed_qid) === clean_(t.current_qid), ended: String(t.status) !== 'live', v: Date.now() };
+  Object.keys(extra || {}).forEach(function (k) { st[k] = extra[k]; });
+  try { CacheService.getScriptCache().put('pwt_st_' + String(t.session_id), JSON.stringify(st), 21600); } catch (e) {}
+  return st;
+}
+/** Student page, every ≈3 s during a session: {qid, revealed, ended} from the cache; nothing else is read. */
+function pwtPoll(code, sid) {
+  var st = null; try { st = JSON.parse(CacheService.getScriptCache().get('pwt_st_' + String(sid)) || 'null'); } catch (e) {}
+  if (!st || st.code !== normCode_(code)) return { ok: true, none: true };
+  return { ok: true, qid: st.qid, revealed: !!st.revealed, ended: !!st.ended, v: st.v };
 }
 
 /** Serve the current question (pick one when none is open). Returns {t, s, qid} or {ended}. */
 function pwtCurrent_(t, s, forceNext) {
   var cur = clean_(t.current_qid);
   if (cur && !forceNext) return cur;
-  var p = pwtPick_(t, s); if (!p) return '';
+  var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
+  var nx = clean_(t.next_qid), p = null, assigned = false, plan = pwtPlanOf_(t);
+  if (nx && !used[nx] && libQuestions_([nx]).length) { p = { qid: nx }; assigned = true; }   // "Assign next" first
+  if (!p) { plan = pwtPlanFill_(t, s, plan); if (plan.length) p = plan.shift(); }
+  if (!p) p = pwtPick_(t, s);
+  if (!p) return '';
   var qs = setQids_(s); if (qs.indexOf(p.qid) < 0) qs.push(p.qid);
   updateRow_('Sets', s._row, { qids: qs.join(','), n: qs.length, last_saved_at: nowIso_() }); s.qids = qs.join(','); s.n = qs.length; delete _setQ[String(s.set_id)];
-  var f = { current_qid: txt_(p.qid) }; if (p.assigned) f.next_qid = '';
-  updateRow_('Teacher_Sessions', t._row, f); t.current_qid = p.qid; if (p.assigned) t.next_qid = '';
+  var f = { current_qid: txt_(p.qid), revealed_qid: '' }; if (assigned) f.next_qid = '';
+  updateRow_('Teacher_Sessions', t._row, f); t.current_qid = p.qid; t.revealed_qid = ''; if (assigned) t.next_qid = '';
+  pwtPlanSave_(t, pwtPlanFill_(t, s, plan.filter(function (x) { return x.qid !== p.qid; })));
+  pwtState_(t);
   return p.qid;
 }
 
@@ -92,6 +138,12 @@ function pwtPayload_(t, s, qid) {
   var fx = r ? fixState_(q, r, triesOf_(s.set_id, qid)) : { status: 'open', n_tries: 0, tries_left: (q.type || 'mcq') === 'mcq' ? mcqMax_() : null, tried: [], answer: '', asked: false, ask_note: '' };
   Object.keys(fx).forEach(function (k) { o[k] = fx[k]; });
   if (r && Number(r.try1_correct) === 1) o.status = 'right';
+  o.tries_left = null; if (o.status === 'locked') o.status = 'open';              // #112 no lock in a session: keep trying
+  if (clean_(t.revealed_qid) === qid) {                                   // #112 the teacher showed the answer: the key of THIS question only
+    o.revealed = true; if (o.status === 'open') o.status = 'revealed';
+    o.reveal = { key: keyShow_(q), keys: keyList_(q), rationale_html: q.rationale_html || '' };
+  }
+  o.can_next = o.status === 'right' || o.status === 'fixed' || !!o.revealed;
   var p = setProfile_({ kind: PWT_KIND, set_id: s.set_id }, 1).parts[0];
   var answered = rows.length, right1 = rows.filter(function (x) { return Number(x.try1_correct) === 1; }).length;
   var d = { ok: true, session_id: String(s.set_id), form_id: String(s.set_id), title: PWT_TITLE, question_font: 'serif', reference_sheet: 'sat_math',
@@ -99,7 +151,7 @@ function pwtPayload_(t, s, qid) {
             questions: [o], settings: { desmos_api_key: desmosKey_() }, max_tries: mcqMax_(),
             best: { right: rows.filter(function (x) { return Number(x.best_correct) === 1; }).length, n: Math.max(answered, 1) },
             pwt: { n: q.display_no, answered: answered, right: right1, scope: pwtScopeName_(t) }, ask_note_max: Number(getSettings_().ask_note_max) || 200 };
-  if (o.status === 'open') d.fk = { ok: true, qid: q.qid, k: encKey_(keyList_(q), String(s.set_id) + '|' + q.qid), max: mcqMax_(), letters: choiceLetters_(q) };   // #43: this item only
+  // #112: no key at all before the teacher's "Show answer to student" (every Check is graded on the server)
   return d;
 }
 function pwtStudent_(code, sid) {
@@ -141,7 +193,7 @@ function pwtCheck(code, sid, qid, answer, timeSec) {
       var tp = timeProfile_(true, corr, Math.min(secs, norm ? norm.slow * 3 : secs), norm, 120, S), flags = [];
       if (secs < S.guess_min_time_sec) flags.push('GUESS_LIKELY');
       if (norm && secs > norm.slow * 3) flags.push('IDLE_LIKELY');
-      var locked1 = !corr && mcq && 1 >= mcqMax_();
+      var locked1 = false;                                           // #112 no lock in a session
       appendObjects_('Responses', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no,
         skill: txt_(tg.skill), subskill: txt_(tg.subskill), difficulty: tg.difficulty || '', level: tg.level || '',
         try1_answer: txt_(a), try1_correct: corr ? 1 : 0, final_answer: txt_(a), best_correct: corr ? 1 : 0, n_tries: 1, locked: locked1 ? 1 : '', fixed_at: '',
@@ -151,20 +203,20 @@ function pwtCheck(code, sid, qid, answer, timeSec) {
       appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: 1, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
       pwtLevelStep_(t, s);
       var rows1 = responsesOf_(sid);
-      return { ok: true, qid: qid, correct: corr, first: true, status: corr ? 'right' : locked1 ? 'locked' : 'open', n_tries: 1,
-               tries_left: mcq ? Math.max(0, mcqMax_() - 1) : null, tried: !corr && mcq ? [a] : [],
+      return { ok: true, qid: qid, correct: corr, first: true, status: corr ? 'right' : 'open', n_tries: 1, can_next: corr,
+               tries_left: null, tried: !corr && mcq ? [a] : [],
                best: { right: rows1.filter(function (z) { return Number(z.best_correct) === 1; }).length, n: rows1.length } };
     }
     var tries = triesOf_(sid, qid), fx = fixState_(q, r, tries);
-    if (fx.status !== 'open') return { ok: true, qid: qid, correct: fx.status !== 'locked', status: fx.status, n_tries: fx.n_tries, tries_left: fx.tries_left, tried: fx.tried };
+    if (fx.status === 'right' || fx.status === 'fixed') return { ok: true, qid: qid, correct: true, status: fx.status, n_tries: fx.n_tries, tries_left: null, tried: fx.tried };
     if (mcq && fx.tried.indexOf(a) >= 0) return { ok: false, msg: 'You already tried ' + a + '.' };
-    var n = fx.n_tries + 1, locked = !corr && mcq && n >= mcqMax_();
+    var n = fx.n_tries + 1, locked = false;                         // #112 MCQ: keep trying (no lock)
     appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: n, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
     var f = { n_tries: n, final_answer: txt_(a), time_total_sec: round_((Number(r.time_total_sec) || 0) + secs, 1) };
     if (corr) { f.best_correct = 1; f.fixed_at = now; } if (locked) f.locked = 1;
     updateRow_('Responses', r._row, f);
     var rows = responsesOf_(sid), tried = fx.tried.slice(); if (!corr && mcq) tried.push(a);
-    return { ok: true, qid: qid, correct: corr, status: corr ? 'fixed' : locked ? 'locked' : 'open', n_tries: n, tries_left: mcq ? Math.max(0, mcqMax_() - n) : null, tried: tried,
+    return { ok: true, qid: qid, correct: corr, status: corr ? 'fixed' : 'open', n_tries: n, tries_left: null, tried: tried, can_next: corr || clean_(t.revealed_qid) === qid,
              best: { right: rows.filter(function (z) { return Number(z.best_correct) === 1; }).length, n: rows.length } };
   } finally { lock.releaseLock(); }
 }
@@ -188,7 +240,8 @@ function pwtNext(code, sid) {
     var x = pwtStudent_(code, sid), t = x.t, s = x.s;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     var cur = clean_(t.current_qid);
-    if (cur && !responsesOf_(sid).some(function (r) { return String(r.qid) === cur; })) return { ok: false, msg: 'Answer this question first.' };
+    var rc = cur ? responsesOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
+    if (cur && !(rc && Number(rc.best_correct) === 1) && clean_(t.revealed_qid) !== cur) return { ok: false, msg: 'Get this one right first.' };   // #112 right (or shown) before Next
     var qid = pwtCurrent_(t, s, true);
     if (!qid) { updateRow_('Teacher_Sessions', t._row, { current_qid: '' }); return { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' }; }
     return pwtPayload_(t, s, qid);
@@ -214,12 +267,18 @@ function pwtLive(code, sid) {
                best: rows.filter(function (r) { return Number(r.best_correct) === 1; }).length, next: '', now: Date.now() };
   var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
   if (String(t.status) !== 'live') return { ok: true, live: info, ended: true };
+  var plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); if (JSON.stringify(plan) !== JSON.stringify(pwtPlanOf_(t))) pwtPlanSave_(t, plan);
+  info.upnext = pwtPlanView_(plan);                                   // #112 the next 3 the app plans (no answer)
+  var seen = {}, sk = pwtSkills_(t); info.skill_opts = [];
+  SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; info.skill_opts.push({ skill: r.skill, name: r.skill_name }); } });
+  if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
   if (!qid) return { ok: true, live: info, waiting: true };
   var d = goOverData(code, [qid]);
   var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; }
   var r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
   info.qid = qid; info.code = d.questions[0].code || '';
   info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
+  info.revealed = clean_(t.revealed_qid) === qid;
   info.state = !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : isYes_(r.locked) || String(r.locked) === '1' ? 'locked' : 'wrong';
   try { var ty = JSON.parse(CacheService.getScriptCache().get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
   d.live = info;
@@ -264,13 +323,13 @@ function pwtEnd(code, sid) {
 }
 function pwtFinish_(t) {
   var sid = String(t.session_id), s = findSet_(sid), now = nowIso_();
-  if (String(t.status) !== 'ended') updateRow_('Teacher_Sessions', t._row, { status: 'ended', ended_at: now, current_qid: '', next_qid: '' });
-  t.status = 'ended';
+  if (String(t.status) !== 'ended') updateRow_('Teacher_Sessions', t._row, { status: 'ended', ended_at: now, current_qid: '', next_qid: '', revealed_qid: '' });
+  t.status = 'ended'; pwtState_(t);
   if (!s || isFinished_(s)) return s;
   var rows = responsesOf_(sid), done = {}; rows.forEach(function (r) { done[String(r.qid)] = 1; });
   var qids = setQids_(s).filter(function (q) { return done[q]; });             // a question served but never tried is dropped
   if (!qids.length) { updateRow_('Sets', s._row, { status: 'abandoned', qids: '', n: 0, last_saved_at: now }); s.status = 'abandoned'; return s; }
-  var right = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length, best = rows.filter(function (r) { return Number(r.best_correct) === 1; }).length;
+  var right = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length, best = right;   // #112 only the first try counts in a session
   var used = rows.reduce(function (a, r) { return a + (Number(r.time_total_sec) || 0); }, 0);
   var f = { qids: qids.join(','), n: qids.length, submitted_at: now, status: 'submitted', last_saved_at: now, progress: 'Submitted', first_try: right, best_score: best,
             n_blank: 0, time_used_min: round_(used / 60, 1) };
@@ -297,4 +356,50 @@ function pwtSkillList(code) {
   var seen = {}, out = [];
   SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; out.push({ skill: r.skill, name: r.skill_name, domain: r.domain_name }); } });
   return { ok: true, skills: out };
+}
+
+/** #112 Teacher: "Show answer to student" — the open question's answer (+ CB explanation) goes to the student's screen (they
+ *  notice it by the ≈3 s check) and Next opens. Not answered yet → counted as a wrong first try (blank, REVEALED). */
+function pwtReveal(code, sid) {
+  requireTeacher_(code);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
+    var s = findSet_(sid), qid = clean_(t.current_qid); if (!qid) throw new Error('FORM: No question is open.');
+    var r = responsesOf_(sid).filter(function (x) { return String(x.qid) === qid; })[0], now = nowIso_();
+    if (!r) {
+      var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0] || { display_no: setQids_(s).length };
+      var tg = tagsOf_([qid])[qid] || {};
+      appendObjects_('Responses', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no, skill: txt_(tg.skill), subskill: txt_(tg.subskill),
+        difficulty: tg.difficulty || '', level: tg.level || '', try1_answer: '', try1_correct: 0, final_answer: '', best_correct: 0, n_tries: 0, locked: '', fixed_at: '',
+        n_changes: 0, change_pattern: 'none', eliminated: '', ever_marked: false, visits: 1, time_try1_sec: 0, time_total_sec: 0, time_answer_sec: 0, pace_ratio: '',
+        away_n: '', away_sec: '', calc_used: false, ref_used: false, profile: 'BLANK', flags: 'REVEALED', submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '' }]);
+      pwtLevelStep_(t, s);
+    } else if (String(r.flags || '').indexOf('REVEALED') < 0) updateRow_('Responses', r._row, { flags: (r.flags ? r.flags + ',' : '') + 'REVEALED' });
+    updateRow_('Teacher_Sessions', t._row, { revealed_qid: txt_(qid) }); t.revealed_qid = qid;
+    pwtState_(t);
+    return { ok: true, qid: qid };
+  } finally { lock.releaseLock(); }
+}
+
+/** #112 Teacher: change one "Up next" slot — {skill}, {level} or {swap: true} — the app re-plans the slots after it. */
+function pwtPlanEdit(code, sid, i, spec) {
+  requireTeacher_(code);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
+    var s = findSet_(sid), plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); i = Number(i) || 0; spec = spec || {};
+    var x = plan[i]; if (!x) throw new Error('FORM: Nothing planned there.');
+    var skill = String(spec.skill || x.skill), level = String(spec.level || x.level).toUpperCase();
+    if (!skillName_(skill) || !/^[EMH]$/.test(level)) throw new Error('FORM: Pick a skill and a level.');
+    var ex = {}; plan.forEach(function (y, j) { if (j !== i) ex[y.qid] = 1; }); if (spec.swap) ex[x.qid] = 1;
+    var p = pwtPick_(t, s, { exclude: ex, skill: skill, level: level });
+    if (!p || (spec.swap && p.qid === x.qid)) throw new Error('FORM: No other question for this skill and level.');
+    plan[i] = { qid: p.qid, skill: p.skill, level: p.level, want: level, fixed: true };
+    for (var j = i + 1; j < plan.length; j++) if (!plan[j].fixed) plan[j] = null;          // the app re-plans the rest
+    plan = pwtPlanFill_(t, s, plan);
+    pwtPlanSave_(t, plan);
+    var DN = { E: 'Easy', M: 'Medium', H: 'Hard' };
+    return { ok: true, upnext: pwtPlanView_(plan), note: p.level !== level || p.skill !== skill ? 'No ' + DN[level] + ' question left in ' + (skillName_(skill) || skill) + ' · nearest: ' + (skillName_(p.skill) || p.skill) + ' ' + DN[p.level] : '' };
+  } finally { lock.releaseLock(); }
 }

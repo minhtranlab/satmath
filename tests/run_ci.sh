@@ -44,4 +44,5 @@ run node asks109_test.js     # #109 Asked: filter by class / student (client sid
 run node site109_test.js     # #109 Pages wrapper: manifest (standalone, white, icons), Apple tags, safe areas
 run node go111_test.js       # #111 empty level boxes, Finger draws off by default, blank paper in Go over, Resolve in the go-over bar + Undo, Asked row stays + Undo, Gone over group (+ back up, 30 days)
 run node pwt110_test.js      # #110 Practise with teacher: start / end, scope + level, Practice rule, Assign next, Live on Refresh (cache), keys, e2e teacher + student
+run node pwt112_test.js      # #112 right (or shown) before Next, no MCQ lock, first-try-only credit, key only after the reveal, reveal by a 3 s cache check, Up next edit / Swap
 echo "ALL SUITES PASSED"

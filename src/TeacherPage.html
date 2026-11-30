@@ -514,6 +514,14 @@
     return {
       refresh: function () { call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }).catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } }); },
       assign: function () { pwtAssignDlg(sid, who); },
+      reveal: function () {                                              // #112 the answer (+ explanation) on the student's screen; Next opens there
+        call('pwtReveal', A.code, sid).then(function () { toast('Answer shown to the student', 2000); call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }); })
+          .catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-rev'); if (b) { b.disabled = false; b.textContent = 'Show answer to student'; } });
+      },
+      plan: function (i, spec) {                                         // #112 Up next: skill / level / Swap → the app re-plans the rest
+        call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); var G = X.goState && X.goState(); if (G && G.o && G.o.live) { G.o.live.upnext = r.upnext; X.goRefresh(); } })
+          .catch(function (e) { toast(X.errMsg(e), 3000); var G = X.goState && X.goState(); if (G) X.goRefresh(); });
+      },
       end: function () {
         dialog('End this session?', '', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
           if (!x.v) return;

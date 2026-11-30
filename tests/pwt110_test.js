@@ -21,7 +21,7 @@ console.log('[server]');
   const lvlOf = qid => String(X.libQuestions_([qid])[0].tags.difficulty);
   check(o.questions.length === 1 && lvlOf(o.questions[0].qid) === 'H' && X.libQuestions_([o.questions[0].qid])[0].tags.skill === 'H.B', 'first question: in the scope (H.B) at exactly the start level (Hard)');
   const str = JSON.stringify(o);
-  check(!/"key"|"accepted"|rationale|"keys"/.test(str) && o.fk && o.fk.qid === o.questions[0].qid, 'student payload: no key, only the open item\'s encoded key');
+  check(!/"key"|"accepted"|rationale|"keys"/.test(str) && !o.fk, 'student payload: no key at all (#112: not even encoded, until the teacher shows it)');
   G.fresh(); const again = G.call('pwtOpen', ['FX-T01', s1.session_id]);
   check(again.questions[0].qid === o.questions[0].qid, 'opening again → the same open question');
   G.fresh(); check(G.call('pwtNext', ['FX-T01', s1.session_id]).ok === false, 'Next before a try → "Answer this question first."');
@@ -54,7 +54,7 @@ console.log('[server]');
   // end
   G.fresh(); const en = G.call('pwtEnd', [T, s1.session_id]);
   G.fresh(); const setE = G.table('Sets').find(r => r.set_id === s1.session_id), tE = G.table('Teacher_Sessions').find(r => r.session_id === s1.session_id);
-  check(en.submitted && setE.status === 'submitted' && +setE.n === 2 && +setE.first_try === 1 && +setE.best_score === 2 && tE.status === 'ended', 'End → set submitted (2 answered; the open one never tried is dropped), First Try 1, Best 2; session ended');
+  check(en.submitted && setE.status === 'submitted' && +setE.n === 2 && +setE.first_try === 1 && +setE.best_score === 1 && tE.status === 'ended', 'End → set submitted (2 answered; the open one never tried is dropped), First Try 1, Best = First Try 1 (#112 only the first try counts); session ended');
   G.fresh(); const res = G.call('getResult', ['FX-T01', s1.session_id]);
   check(res.ok !== false && /Practise with teacher/.test(JSON.stringify(res)), 'the normal result screen (title "Practise with teacher")');
   G.fresh(); check(G.call('pwtOpen', ['FX-T01', s1.session_id]).ended === true && !G.call('homeData', ['FX-T01']).pwt, 'after End: the student gets "ended"; no card on the home');
@@ -114,7 +114,7 @@ console.log('[server]');
     if (mcq) { await s.click('#scr-test .q.on .ch-row[data-l="' + wrong + '"] .ch'); } else { await s.fill('#scr-test .q.on .spr-in', wrong); }
     await sleep(1400);                                                       // the typing goes to the cache (≤ once a second)
     await s.click('#btn-check'); await s.waitForFunction(() => /Not yet/.test(document.querySelector('#view-bar').innerText));
-    check(/✗ Not yet/.test(await s.$eval('#view-bar', e => e.innerText)) && !!(await s.$('#btn-pwt-next')), 'wrong → "✗ Not yet", Next question available');
+    check(/✗ Not yet/.test(await s.$eval('#view-bar', e => e.innerText)) && !(await s.$('#btn-pwt-next')), 'wrong → "✗ Not yet", no Next yet (#112: right first)');
     await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
     // teacher refresh
     await t.click('#pw-ref'); await t.waitForSelector('#scr-test.going #go-live');
