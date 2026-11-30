@@ -2860,6 +2860,7 @@
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
+      if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
       penSet(false); penRemove(); PEN.qid = null; scr.classList.remove('pwt', 'fixing');
       VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null; A.viewBack = null; A.homeAt = 0; showHome(); return;
     }
