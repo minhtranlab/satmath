@@ -45,7 +45,7 @@ function createStudent(code, name, classIds) {
   requireTeacher_(code);
   name = String(name || '').trim().slice(0, 60);
   if (!name) throw new Error('FORM: Type the student\'s name.');
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var taken = {}; readTable_('Students').rows.forEach(function (r) { taken[normCode_(r.student_code)] = 1; });
     var sc = newStudentCode_(name, taken);
@@ -74,7 +74,7 @@ function saveClass(code, cls) {
   if (!name) throw new Error('FORM: Type a class name.');
   var known = {}; readTable_('Students').rows.forEach(function (r) { known[normCode_(r.student_code)] = 1; });
   var members = (cls.student_codes || []).map(normCode_).filter(function (c, i, a) { return known[c] && a.indexOf(c) === i; });
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var t = readTable_('Classes'), row = cls.class_id ? t.rows.filter(function (x) { return String(x.class_id) === String(cls.class_id); })[0] : null;
     var f = { name: name, student_codes: members.join(', '), active: cls.active === false ? 'No' : 'Yes' };
@@ -106,10 +106,17 @@ function teacherHome(code) {
   // Students / codes / tags typed in the Sheet: synced only after a hand edit (onEdit flag) or once an hour (#42)
   var cc = CacheService.getScriptCache();
   if (cc.get('sml_dirty_sync') || !cc.get('sml_synced')) {
-    _readMode = 'fresh'; _tables = {};
-    try { syncStudents_(); syncTaggedReview_(); } catch (e) { console.warn('teacherHome sync: ' + e); }
-    try { cc.put('sml_synced', '1', 3600); cc.remove('sml_dirty_sync'); } catch (e) {}
-    _readMode = 'cached';
+    // #117 under the lock (it appends Review rows and writes Responses / Students cells that student calls write too);
+    // busy → skip this time (the flag stays, the next teacher page load syncs)
+    var lk = scriptLock_();
+    if (lk.tryLock(5000)) {
+      try {
+        _readMode = 'fresh'; _tables = {};
+        try { syncStudents_(); syncTaggedReview_(); } catch (e) { console.warn('teacherHome sync: ' + e); }
+        try { cc.put('sml_synced', '1', 3600); cc.remove('sml_dirty_sync'); } catch (e) {}
+      } finally { lk.releaseLock(); }
+      _readMode = 'cached';
+    }
   }
   var students = readTable_('Students').rows.filter(function (r) { return normCode_(r.student_code); });
   var sets = readTable_('Sets').rows.filter(function (s) { return !isHidden_(s); });
@@ -310,13 +317,13 @@ function responseRow_(setId, qid) {
 /** Mistake type of one answer (Minh's 7, Settings.mistake_types). A real mistake also puts the item in the student's Review. */
 function tagMistake(code, setId, qid, type, note, undoAsk) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try { return tagOne_(setId, qid, type, note, undoAsk); } finally { lock.releaseLock(); }
 }
 /** #68 "Set all to …" in the class go-over: one call, one lock, each student's open Ask resolved too. */
 function tagMistakes(code, list, type) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try { return { ok: true, items: (list || []).slice(0, 60).map(function (x) { return tagOne_(x.set_id, x.qid, type, x.note, false); }) }; } finally { lock.releaseLock(); }
 }
 /** A mistake type for one answer. #68: any type (incl. "Not A Mistake") on an answer with an OPEN Ask resolves it
@@ -364,9 +371,12 @@ function ensureMistakeDropdown_() {
 }
 function resolveAsk(code, setId, qid, reopen) {
   requireTeacher_(code);
-  var r = responseRow_(setId, qid); if (!r) throw new Error('FORM: Answer not found.');
-  updateRow_('Responses', r._row, reopen ? { ask_status: 'open', resolved_at: '', resolved_by: '' } : { ask_status: 'resolved', resolved_at: nowIso_(), resolved_by: 'teacher' });
-  return { ok: true };
+  var lock = scriptLock_(); lock.waitLock(20000);                    // #117 the student may write this Responses row (Fix / Ask)
+  try {
+    var r = responseRow_(setId, qid); if (!r) throw new Error('FORM: Answer not found.');
+    updateRow_('Responses', r._row, reopen ? { ask_status: 'open', resolved_at: '', resolved_by: '' } : { ask_status: 'resolved', resolved_at: nowIso_(), resolved_by: 'teacher' });
+    return { ok: true };
+  } finally { lock.releaseLock(); }
 }
 function asksInbox(code) {
   cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
@@ -594,7 +604,7 @@ function publishAssignment(code, a) {
   var title = String(a.title || '').trim().slice(0, 80) || (bk ? bs.title : pl ? PL_TITLE : md ? 'Real-test module' : 'Homework – ' + fmtDate_(new Date(), 'd MMM'));
   var from = /^\d{4}-\d{2}-\d{2}$/.test(String(a.available_from || '')) ? a.available_from : fmtDate_(new Date(), 'yyyy-MM-dd');
   var due = /^\d{4}-\d{2}-\d{2}$/.test(String(a.due || '')) ? a.due : '';
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var day = fmtDate_(new Date(), 'yyyyMMdd'), n = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id).indexOf('A-' + day + '-') === 0; }).length;
     var id = 'A-' + day + '-' + (n + 1);
@@ -654,7 +664,7 @@ function teacherAssignments(code) {
 /** Edit: title, due and students always; the questions only while nobody has started it. */
 function editAssignment(code, aid, f) {
   requireTeacher_(code); f = f || {};
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var a = asgRow_(aid), started = asgSets_(aid).length, up = {};
     if (f.title !== undefined) { var t = String(f.title || '').trim().slice(0, 80); if (!t) throw new Error('FORM: The title is empty.'); up.title = t; }
@@ -727,7 +737,7 @@ function dayStr_(ymd, withDay) {
 function startAssignment(code, aid, opts) { return withSet_(startAssignmentCore_(code, aid), code, opts); }
 function startAssignmentCore_(code, aid) {
   var st = requireStudent_(code), c = normCode_(st.student_code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var a = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id) === String(aid); })[0];
     if (!a || !assignmentFor_(a, c) || fmtDay_(a.available_from) > fmtDate_(new Date(), 'yyyy-MM-dd')) throw new Error('FORM: This assignment is not available.');

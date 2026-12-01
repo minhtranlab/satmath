@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.20.1 (2026-11-30, follow-ups: Skipped line + no Fix in the session summary, Book chapters letters B / A / F / L)';
+var APP_VERSION = 'v0.20.2 (2026-12-01, Live race fix: the teacher Refresh never writes, cell-level writes under lock + flush, stale Check/Next told, Details never covers the Live strip)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -93,6 +93,27 @@ function tabHeadKey_(name) { return 'smlh_' + name; }
 function tabChanged_(name) {
   delete _tables[name]; _pre = null;
   try { CacheService.getScriptCache().put(tabVerKey_(name), newToken_(), 21600); } catch (e) {}
+  _dirtyTabs[name] = 1;
+  if (!_inLock) commitWrites_();                                    // a write outside the lock is committed at once
+}
+/* #117 Writes are committed before anyone else can read them: every script lock is taken with scriptLock_(), whose
+   releaseLock() first runs SpreadsheetApp.flush() (Google: flush before releasing a lock, or the next caller may still read
+   the old cells) and then bumps the version token of every tab written again — so no reader can keep a snapshot it took
+   from the Sheet between the write and the flush. */
+var _inLock = 0, _dirtyTabs = {};
+function commitWrites_() {
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  var d = _dirtyTabs; _dirtyTabs = {};
+  var c = null; try { c = CacheService.getScriptCache(); } catch (e) {}
+  if (c) Object.keys(d).forEach(function (n) { try { c.put(tabVerKey_(n), newToken_(), 21600); } catch (e) {} });
+}
+function scriptLock_() {
+  var l = LockService.getScriptLock(), held = false;
+  return {
+    waitLock: function (ms) { l.waitLock(ms); held = true; _inLock++; },
+    tryLock: function (ms) { var ok = l.tryLock(ms); if (ok) { held = true; _inLock++; } return ok; },
+    releaseLock: function () { if (held) { held = false; _inLock = Math.max(0, _inLock - 1); commitWrites_(); } l.releaseLock(); }
+  };
 }
 /** Drop every snapshot at once (new epoch): after a deploy, and ?flush=1 after edits made with other tools. */
 function flushTabCache_() {
@@ -231,18 +252,22 @@ function appendObjects_(name, objs) {
   }
 }
 
-/** Update named fields of one row (1-based sheet row). Cells not in `fields` are written back as they were. */
+/** Update named fields of one row (1-based sheet row). #117: ONLY the cells named in `fields` are written (neighbouring
+ *  columns in one range each) — never the whole row, so a write can never put back cells another user changed meanwhile. */
 function updateRow_(name, rowNum, fields) {
   var sh = sheet_(name);
   var headers = headers_(name);
-  var cur = sh.getRange(rowNum, 1, 1, headers.length).getValues()[0];
-  var changed = false;
-  cur = cur.map(keepCell_);
-  headers.forEach(function (h, i) {
-    if (h in fields && fields[h] !== undefined) { cur[i] = fields[h] === null ? '' : fields[h]; changed = true; }
-  });
+  var cols = [];
+  headers.forEach(function (h, i) { if (h in fields && fields[h] !== undefined) cols.push(i); });
+  if (!cols.length) return;
   try {
-    if (changed) { sh.getRange(rowNum, 1, 1, headers.length).setValues([cur]); tabChanged_(name); }
+    for (var k = 0; k < cols.length; ) {
+      var j = k; while (j + 1 < cols.length && cols[j + 1] === cols[j] + 1) j++;
+      var vals = cols.slice(k, j + 1).map(function (i) { var v = fields[headers[i]]; return v === null ? '' : v; });
+      sh.getRange(rowNum, cols[k] + 1, 1, vals.length).setValues([vals]);
+      k = j + 1;
+    }
+    tabChanged_(name);
   } catch (e) {
     console.error('WRITE FAILED updateRow_(' + name + ', row ' + rowNum + '): ' + e);
     throw e;
@@ -491,7 +516,7 @@ function startPracticeCore_(code, skill, n, replace, sub) {
   skill = String(skill || '').trim();
   if (!skillName_(skill)) throw new Error('FORM: This skill is not in the library.');
   var mx = skillProfile_(skill).max_set; if (mx && n > mx) n = mx;      // rare skills (Skill_Profile max_set): 5 questions only
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   try {
     sub = clean_(sub || '');
@@ -521,7 +546,7 @@ function newSetId_(codeN) {
 function getSet(code, setId, opts) {
   opts = opts || {};
   var st = requireStudent_(code);
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   var s, copy;
   try {
@@ -699,7 +724,7 @@ function progressText_(qs, state) {
 /** Autosave (≤ every autosave_sec, plus on leave). payload: { state, events: [delta], ev_from, copy } */
 function autosave(code, setId, payload) {
   payload = payload || {};
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   try {
     var s = requireSet_(code, setId);
@@ -989,7 +1014,7 @@ function submit(code, setId, payload) {
 }
 function submitCore_(code, setId, payload) {
   payload = payload || {};
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(30000);
   try {
     var s = requireSet_(code, setId);
@@ -1116,7 +1141,7 @@ function getFix(code, setId, one) {
 
 /** One fix try: graded on the server at once. Answers only right / wrong + tries left — never the key. */
 function checkTry(code, setId, qid, answer, timeSec) {
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   try {
     var s0 = requireSet_(code, setId), testOf = null;
@@ -1173,7 +1198,7 @@ function fixKey(code, setId, qid) {
 
 /** Ask teacher on a question of a submitted set (during a set the ask rides on the autosaved state). */
 function askTeacher(code, setId, qid, on, note) {
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   try {
     var s = requireSet_(code, setId);
@@ -1290,7 +1315,7 @@ function setItemLevel(code, qid, diff, level, note) {
   requireTeacher_(code);
   qid = String(qid || '').trim(); diff = String(diff || '').toUpperCase(); level = Number(level) || 0;
   if (!/^[EMH]$/.test(diff) || [1, 2, 3].indexOf(level) < 0) throw new Error('FORM: Pick E, M or H and a level 1–3.');
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     if (!hasTab_('Item_Overrides')) ensureTabs_();
     var q = readTable_('Questions').rows.filter(function (x) { return String(x.qid) === qid; })[0];

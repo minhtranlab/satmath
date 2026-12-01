@@ -161,7 +161,7 @@ function createGas(appDir, tabs, opts = {}) {
   const ctx = {
     console, JSON, Math, Object, Array, String, Number, Boolean, RegExp, Error, isNaN, parseInt, parseFloat, Promise,
     Date: SDate,
-    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, newDataValidation: rule,
+    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, newDataValidation: rule, flush: () => {},
       BorderStyle: { SOLID: 'SOLID' }, GroupControlTogglePosition: { BEFORE: 'BEFORE', AFTER: 'AFTER' },
       getUi: () => { throw new Error('no UI in this context'); } },
     Charts: { ChartHiddenDimensionStrategy: { SHOW_BOTH: 'SHOW_BOTH' } },

@@ -34,7 +34,7 @@ function pwtStart(code, studentCode, skills, level) {
   skills = (skills || []).map(function (x) { return String(x || '').trim(); }).filter(String);
   if (skills.indexOf('*') >= 0 || !skills.length) skills = ['*'];
   else { skills = skills.filter(function (k) { return !!skillName_(k); }); if (!skills.length) throw new Error('FORM: Pick at least one skill.'); }
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var old = pwtLiveOf_(codeN); if (old) pwtFinish_(old);
     var sid = newSetId_(codeN), now = nowIso_();
@@ -151,6 +151,14 @@ function pwtStudent_(code, sid) {
   return { t: t, s: s };
 }
 function pwtEndedView_(s) { return { ok: true, ended: true, by_teacher: true, session_id: String(s.set_id), submitted: isFinished_(s) }; }
+/** #117 The page was on a question that is not the session's open one (an old tab, a reload race): nothing is saved for it,
+ *  the student is told so and gets the open question (its tries / state as saved). */
+function pwtStaleView_(t, s) {
+  var qid = pwtCurrent_(t, s, false);
+  var o = qid ? pwtPayload_(t, s, qid) : { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' };
+  o.stale = true; o.stale_msg = 'That question was already closed, so this answer was not saved. Here is your current question.';
+  return o;
+}
 /** #114 Student (after a reload): is this session still live? Nothing else — the summary opens with "Your teacher ended the session." */
 function pwtStatus(code, sid) {
   var x = pwtStudent_(code, sid);
@@ -159,7 +167,7 @@ function pwtStatus(code, sid) {
 
 /** Student: open the session (the current question; a new one when none is open). */
 function pwtOpen(code, sid) {
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var x = pwtStudent_(code, sid);
     if (String(x.t.status) !== 'live') return pwtEndedView_(x.s);
@@ -171,12 +179,12 @@ function pwtOpen(code, sid) {
 
 /** Student: one try of the open question (try 1 = the first try of Practice; later tries = Fix). Right / wrong only. */
 function pwtCheck(code, sid, qid, answer, timeSec) {
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var x = pwtStudent_(code, sid), t = x.t, s = x.s;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     qid = String(qid || '');
-    if (qid !== clean_(t.current_qid)) return { ok: false, msg: 'This question is closed. Go to the next one.' };
+    if (qid !== clean_(t.current_qid)) return pwtStaleView_(t, s);  // #117 never refuse silently: tell + give the current question
     var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0]; if (!q) throw new Error('SESSION: Question not found.');
     var all = respAllOf_(sid);
     if (all.some(function (z) { return String(z.qid) === qid && keySkip_(z); })) {      // #114 the teacher skipped it: no try, no credit
@@ -235,12 +243,13 @@ function pwtLevelStep_(t, s) {
 }
 
 /** Student: the next question (after a try on this one). */
-function pwtNext(code, sid) {
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+function pwtNext(code, sid, onQid) {
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var x = pwtStudent_(code, sid), t = x.t, s = x.s;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     var cur = clean_(t.current_qid);
+    if (onQid && cur && String(onQid) !== cur) return pwtStaleView_(t, s);   // #117 the page was on another question: show the current one
     var rc = cur ? respAllOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
     if (cur && !(rc && (Number(rc.best_correct) === 1 || keySkip_(rc)))) return { ok: false, msg: 'Get this one right first.' };   // #114 only the student's own right answer (or the teacher's skip)
     var qid = pwtCurrent_(t, s, true);
@@ -268,14 +277,16 @@ function pwtLive(code, sid) {
                best: rows.filter(function (r) { return Number(r.best_correct) === 1; }).length, next: '', now: Date.now() };
   var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
   if (String(t.status) !== 'live') return { ok: true, live: info, ended: true };
-  var plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); if (JSON.stringify(plan) !== JSON.stringify(pwtPlanOf_(t))) pwtPlanSave_(t, plan);
+  // #117 READ-ONLY: the teacher's Refresh never writes. A plan that is out of date is re-planned for the screen only; the
+  // student's Next (or a teacher edit) saves it inside the lock. (#116: a save here put an old current_qid back.)
+  var plan = pwtPlanFill_(t, s, pwtPlanOf_(t));
   info.upnext = pwtPlanView_(plan);                                   // #112 the next 3 the app plans (no answer)
   var seen = {}, sk = pwtSkills_(t); info.skill_opts = [];
   SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; info.skill_opts.push({ skill: r.skill, name: r.skill_name }); } });
   if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
   if (!qid) return { ok: true, live: info, waiting: true };
   var d = goOverData(code, [qid]);
-  var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; }
+  var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; info.no = q.display_no; }
   var r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
   info.qid = qid; info.code = d.questions[0].code || '';
   info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
@@ -289,7 +300,7 @@ function pwtLive(code, sid) {
 /** Teacher: "Assign next" — one question served next (a code / qid, or a skill + level picked by the app). */
 function pwtAssign(code, sid, spec) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
     var s = findSet_(sid); spec = spec || {};
@@ -315,7 +326,7 @@ function pwtAssign(code, sid, spec) {
 /** Teacher: end the session → the set is submitted (Review, R) → the normal result screen. */
 function pwtEnd(code, sid) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  var lock = scriptLock_(); lock.waitLock(30000);
   try {
     var t = pwtFind_(sid); if (!t) throw new Error('SESSION: This session was not found.');
     var s = pwtFinish_(t);
@@ -365,7 +376,7 @@ function pwtSkillList(code) {
  *  moves on at the next Check (the reply says "skipped" and Next opens). Not answered yet → a blank row carries the flag. */
 function pwtSkip(code, sid) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
     var s = findSet_(sid), qid = clean_(t.current_qid); if (!qid) throw new Error('FORM: No question is open.');
@@ -391,7 +402,7 @@ function pwtSkip(code, sid) {
 /** #112 Teacher: change one "Up next" slot — {skill}, {level} or {swap: true} — the app re-plans the slots after it. */
 function pwtPlanEdit(code, sid, i, spec) {
   requireTeacher_(code);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') throw new Error('SESSION: This session has ended.');
     var s = findSet_(sid), plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); i = Number(i) || 0; spec = spec || {};

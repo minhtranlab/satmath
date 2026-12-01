@@ -46,5 +46,6 @@ run node go111_test.js       # #111 empty level boxes, Finger draws off by defau
 run node pwt110_test.js      # #110 Practise with teacher: start / end, scope + level, Practice rule, Assign next, Live on Refresh (cache), keys, e2e teacher + student
 run node pwt112_test.js      # #112 right before Next, no MCQ lock, first-try-only credit, Up next edit / Swap
 run node pwt114_test.js      # #114 (+#115 Skipped line, no Fix in the summary) folds (remembered), no student polling (0 calls idle), Show answer teacher-only, Skip key problem (Asked, no credit), encoded key back (instant Check), End → summary at the next action
+run node pwt117_test.js      # #117 Live race fix: Refresh never writes (the #116 race), cell-level writes, flush before every lock release, stale Check/Next told + current question, Details never covers the strip, "Q<n> · updated" + red error line, e2e 8 questions with Refresh after every step
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

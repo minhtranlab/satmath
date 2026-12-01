@@ -2020,6 +2020,13 @@
     var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
     var nb = $('#btn-pwt-next'); if (nb) nb.onclick = function () { pwtNextQ(nb); };
   }
+  /** #117 the page was on a question that is no longer the open one: say that nothing was saved for it, show the open one. */
+  function pwtStale(d) {
+    var sid = VW && VW.pwtSid; if (!sid) return;
+    try { penSet(false); penRemove(); } catch (e) {}
+    pwtShowQ(sid, d);
+    toast(d.stale_msg || 'That question was already closed. Here is your current question.', 6000);
+  }
   /** #114 the teacher skipped the open question (key problem): no try is kept, Next opens. */
   function pwtSkipped(q, r) {
     if (r.pwt) { VW.pwt.answered = r.pwt.answered; VW.pwt.right = r.pwt.right; }
@@ -2028,9 +2035,11 @@
   }
   function pwtNextQ(btn) {
     var sid = VW.pwtSid; btn.disabled = true; btn.textContent = 'Loading…';
+    var onQ = (curQ() || {}).qid || '';
     whenSaved(function () {
-      call('pwtNext', A.code, sid).then(function (d) {
+      call('pwtNext', A.code, sid, onQ).then(function (d) {
         if (d && d.ok === false) { btn.disabled = false; btn.textContent = 'Next question'; toast(d.msg || 'Try again.', 2500); return; }
+        if (d && d.stale) { pwtStale(d); return; }
         try { penSet(false); penRemove(); } catch (e) {}
         pwtShowQ(sid, d);
       }).catch(function (e) { btn.disabled = false; btn.textContent = 'Next question'; toast(errMsg(e), 3000); });
@@ -2103,6 +2112,7 @@
         done: function (r) {
           if (!VW || VW.sid !== sid || !r) return;
           if (r.ended) { pwtEnded(r); return; }
+          if (r.stale) { pwtStale(r); return; }
           if (r.skipped) { pwtSkipped(q, r); return; }
           if (!r.ok) { toast(r.msg || 'Try again.', 2500); return; }
           if (r.correct !== mine.correct || r.status !== mine.status) applyCheck(q, ans, r);      // the server decides
@@ -2113,6 +2123,7 @@
     btn.disabled = true;
     call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs).then(function (r) {
       if (r.ended) { pwtEnded(r); return; }
+      if (r.stale) { pwtStale(r); return; }
       if (r.skipped) { pwtSkipped(q, r); return; }
       if (!r.ok) { btn.disabled = false; toast(r.msg || 'Try again.', 2500); return; }
       applyCheck(q, ans, r);
@@ -2253,6 +2264,7 @@
   }
   function foldApply() {
     var sc = $('#scr-test'); if (!sc) return;
+    setTimeout(goDrawerFit, 0);
     ['top', 'strip'].forEach(function (k) {
       var on = foldGet(k); sc.classList.toggle('fold-' + k, on);
       $$('.fold-btn[data-fold="' + k + '"]').forEach(function (b) { b.setAttribute('aria-expanded', on ? 'false' : 'true'); var t = (on ? 'Open' : 'Fold') + (k === 'top' ? ' the top bar' : ' this bar'); b.title = t; b.setAttribute('aria-label', t); });
@@ -2271,7 +2283,7 @@
       // #114 "Show answer" is the teacher's own (bottom bar, this screen only); Skip = a key problem the student cannot pass
       '<span class="gl-btns">' + (L.skipped ? '<span class="gl-skipd" id="gl-skipd">Skipped — key problem · the student moves on at the next Check</span>' : '<button type="button" class="btn-outline" id="gl-skip">Skip — key problem</button>') +
       '<button type="button" class="btn-outline" id="gl-ref">Refresh</button><button type="button" class="btn-outline" id="gl-asg">Assign next</button><button type="button" class="btn-outline" id="gl-end">End</button></span>' +
-      '<span class="muted gl-at" id="gl-at">' + (L.now ? 'Updated ' + new Date(L.now).toTimeString().slice(0, 5) : '') + '</span></div>' + pwtUpHtml(L);
+      '<span class="muted gl-at" id="gl-at">' + (L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></div>' + pwtUpHtml(L);   // #117 which question + when
   }
   /** #112 "Up next": the next 3 the app plans (skill · level · code, no answer); change skill / level, or Swap. */
   function pwtUpHtml(L) {
@@ -2401,11 +2413,20 @@
       undo: function () { put(old); if (G.undo && G.undo.qid === q.qid) G.undo = null; },
       done: function () { if (window.SMLT && window.SMLT.levelChanged) window.SMLT.levelChanged(q.qid); } });
   }
+  /** #117 the Details drawer sits between the top bar and the strip above the bottom bar — it never covers the Live strip
+   *  (Refresh, Assign next, Skip, End stay reachable). Re-fitted whenever the strip is drawn or folded. */
+  function goDrawerFit() {
+    var dr = $('#go-drawer'), st = $('#go-strip'); if (!dr) return;
+    var stripH = st && st.innerHTML && st.offsetParent ? st.offsetHeight : 0;
+    dr.style.top = ($('#tmain').offsetTop || 0) + 'px';
+    dr.style.bottom = (($('#fbar').offsetHeight || 0) + stripH + 4) + 'px';
+  }
+  window.addEventListener('resize', function () { if (VW && VW.go) goDrawerFit(); });
   function goDrawer(on, toRat) {
     var G = VW && VW.go, dr = $('#go-drawer'); if (!dr) return;
     if (G) G.drawer = !!on;
     dr.classList.toggle('on', !!on); dr.setAttribute('aria-hidden', on ? 'false' : 'true');
-    dr.style.top = ($('#tmain').offsetTop || 0) + 'px'; dr.style.bottom = (($('#fbar').offsetHeight || 0) + 4) + 'px';
+    goDrawerFit();
     var b = $('#go-det'); if (b) b.textContent = on ? 'Hide details' : 'Details';
     if (on && G) {
       var q = curQ();

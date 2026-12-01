@@ -204,7 +204,7 @@ function startPlacement_(a, c) {
 function placementNext(code, setId, payload) {
   payload = payload || {};
   var t0 = Date.now();
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(30000);
   try {
     var s = requireSet_(code, setId);

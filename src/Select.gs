@@ -408,7 +408,7 @@ function startMixedCore_(code, n, replace) {
   var sizes = String(S.set_sizes).split(/[,\s]+/).map(Number).filter(Boolean);
   n = Number(n);
   if (sizes.indexOf(n) < 0) throw new Error('FORM: Choose ' + sizes.join(', ') + ' questions.');
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var open = readTable_('Sets').rows.filter(function (r) { return normCode_(r.student_code) === codeN && isOpenStatus_(r.status) && String(r.kind) === 'mixed'; });
     open = abandonReplaced_(open, replace);                             // #47 "Start a new set instead"
@@ -460,7 +460,7 @@ function reviewServe_(aQid, pool) {
 function startReview(code, opts) { return withSet_(startReviewCore_(code), code, opts); }
 function startReviewCore_(code) {
   var st = requireStudent_(code), codeN = normCode_(st.student_code);
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(20000);
   try {
     var open = readTable_('Sets').rows.filter(function (r) { return normCode_(r.student_code) === codeN && isOpenStatus_(r.status) && String(r.kind) === 'review'; });

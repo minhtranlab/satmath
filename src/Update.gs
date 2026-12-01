@@ -14,7 +14,7 @@ var UPDATE_PREFIX = 'SAT Math Lib update: ';
 function stamp_() { return APP_VERSION + ' · ' + APP_BUILD; }
 
 function runUpdateIfNeeded_() {
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   if (!lock.tryLock(20000)) return UPDATE_PREFIX + 'busy (another update is running) · ' + stamp_();
   try {
     if (String(currentStamp_().value) === stamp_()) return UPDATE_PREFIX + 'already up to date · ' + stamp_();
@@ -25,7 +25,7 @@ function runUpdateIfNeeded_() {
 /** Editor (owner): always runs. Also the function Minh runs once to give the app its permissions. */
 function updateAfterNewVersion() {
   requireEditor_();
-  var lock = LockService.getScriptLock();
+  var lock = scriptLock_();
   lock.waitLock(30000);
   try {
     var r = doUpdate_();

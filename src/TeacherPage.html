@@ -532,7 +532,20 @@
   }
   function pwtUI(sid, who) {
     return {
-      refresh: function () { call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }).catch(function (e) { toast(X.errMsg(e), 3000); var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } }); },
+      // #117 the button never stays on "Refreshing…": success redraws the strip; an error (or no answer in 30 s) puts the
+      // button back and writes a red line in the strip
+      refresh: function () {
+        var over = false, fail = function (msg) {
+          var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
+          var at = $('#gl-at') || $('#pw-wait'); if (at) { at.textContent = 'Refresh failed · ' + msg + ' · try again'; at.classList.add('gl-err'); }
+          toast('Refresh failed · ' + msg, 3000);
+        };
+        var tm = setTimeout(function () { over = true; fail('no answer from the server'); }, 30000);
+        call('pwtLive', A.code, sid).then(function (d) {
+          clearTimeout(tm);
+          try { pwtShow(sid, who, d, true); } catch (e) { fail(X.errMsg(e)); }
+        }).catch(function (e) { clearTimeout(tm); if (!over) fail(X.errMsg(e)); });
+      },
       assign: function () { pwtAssignDlg(sid, who); },
       skip: function (btn) {                                             // #114 key problem: the student cannot pass it → Asked list, no credit
         dialog('Skip this question?', '<p>Use this when the key looks wrong. The question goes to your Asked list for a key check and is not scored. The student moves on at their next Check.</p>',
