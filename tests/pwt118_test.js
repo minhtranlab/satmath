@@ -80,6 +80,9 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     const presDom = await pr.evaluate(() => ({ txt: document.querySelector('#scr-test').innerText, key: !!document.querySelector('.go-key, #scr-test .rv-key'), det: !!document.querySelector('#go-det'), lv: !!document.querySelector('#view-bar .go-lv'),
       btns: ['#gl-skip', '#gl-asg', '#gl-end', '#gl-up', '#pc-asg'].filter(s => document.querySelector(s)), title: document.querySelector('#tb-title').textContent, bar: document.querySelector('#view-bar').innerText }));
     check(!presDom.key && !presDom.det && !presDom.lv && !presDom.btns.length && /Present/.test(presDom.title) && !/Correct answer|First try|Up next|Tries:/.test(presDom.txt), 'Present: no key, no Details, no level boxes, no status, no Up next / Skip / End');
+    const vis = sel => pr.evaluate(x => [...document.querySelectorAll(x)].some(e => e.offsetParent !== null && getComputedStyle(e).display !== 'none'), sel);
+    check(!(await vis('#scr-test .q.on .q-mark')) && !(await vis('#scr-test .q.on .q-elim')) && !(await vis('#btn-nav')) && !(await vis('#btn-back')) && !(await vis('#btn-next')) && await vis('#go-show') && await vis('#gl-ref') && await vis('#tool-pen'),
+          '#119 Present: no Mark for Review, no ABC, no "Question 1 of 1", no Back / Next — the question, the tools, Show answer, Refresh');
     check(/^Q1/.test(presDom.bar.trim()) && !/[EMH]\d{3,}/.test(presDom.bar), 'Present top bar: "Q1" only (no code, no level)');
     check(mcq, 'Q1 is an MCQ (assigned)');
     if (mcq) {
@@ -147,8 +150,12 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     // End on Control → the result there; Present says ended on its next Refresh
     await ct.click('#pc-end'); await ct.waitForSelector('#modal-root.on'); await ct.click('#modal-root .btns .btn-blue');
     await ct.waitForSelector('#scr-result.on', { timeout: 15000 });
-    await pr.click('#gl-ref'); await pr.waitForFunction(() => /This session has ended/.test(document.body.innerText), null, { timeout: 10000 });
-    check(true, 'End on Control → the result there; Present\'s next Refresh: "This session has ended."');
+    await pr.click('#gl-ref'); await pr.waitForSelector('#scr-result.on #pwt-qs', { timeout: 15000 });
+    const pTxt = await pr.$eval('#scr-result', e => e.innerText);
+    check(/Right\s*1\s*\/2|Right\s*0\s*\/2|Right\s*\d+\s*\/\s*\d+/i.test(pTxt) && /Time/.test(pTxt) && !/Estimated score|Best Score/.test(pTxt), '#119 End on Control → Present\'s next Refresh: the session summary (first try right / wrong, time, no SAT score)');
+    await shot(pr, 'pwt119_ipad_present_after_end');
+    await pr.click('#result-body .rcell[data-qid]').catch(() => {}); await pr.waitForSelector('#scr-test.going #btn-nav', { timeout: 10000 }).catch(() => {});
+    if (await pr.$('#scr-test.going')) check(!(await pr.$eval('#scr-test', e => e.classList.contains('present'))) && await vis('#btn-nav'), 'a normal Go over after it keeps "Question n of n" (only Present hides it)');
     // class screen: practising now → Present / Control
     G().fresh(); const cid = G().call('saveClass', [T, { name: 'Class 118 (test)', student_codes: ['FX-T01'] }]);
     G().fresh(); const sid2 = G().call('pwtStart', [T, 'FX-T01', ['H.B'], 'M']).session_id;

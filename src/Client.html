@@ -2147,7 +2147,7 @@
       $('#v-wait').innerHTML = '<div class="page"><div class="spinner"></div><p class="lead center">Loading questions…</p></div>';
       var tok = A.goTok = (A.goTok || 0) + 1; A.goPend = o; VW = null; A.view = null;
       d.then(function (x) { if (tok === A.goTok && $('#scr-test').classList.contains('going')) goOver(x, o); })
-       .catch(function (e) { toast(errMsg(e), 4000); sc.classList.remove('viewing', 'going'); if (o.back) o.back(); });
+       .catch(function (e) { toast(errMsg(e), 4000); sc.classList.remove('viewing', 'going', 'present'); if (o.back) o.back(); });
       return;
     }
     var stu = {}, all = d.questions.map(function (q) {
@@ -2175,6 +2175,7 @@
     startViewer(d2, G.o.sid || 'go', true, start);
     VW.go = G; PEN.qid = null;
     $('#scr-test').classList.add('going');
+    $('#scr-test').classList.toggle('present', !!G.o.present);          // #119 Present: no Mark for Review / ABC / Question n of n / Back / Next
     notesSync();
     $('#fb-name').textContent = G.o.who || '';
     $('#btn-view-back').textContent = G.o.backLabel || 'Back';
@@ -2951,14 +2952,14 @@
   function exitViewer(toHome) {
     if (!(VW && VW.go) && A.goPend) {                                   // #50: Back while the go-over is still loading
       var po = A.goPend; A.goPend = null; A.goTok = (A.goTok || 0) + 1;
-      $('#scr-test').classList.remove('viewing', 'going'); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
+      $('#scr-test').classList.remove('viewing', 'going', 'present'); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
       if (po.back) po.back(); else show('scr-result');
       return;
     }
     try { hideCalc(true); } catch (e) {}
     $('#ref-panel').classList.remove('on'); closePops(); hideHlToolbar();
     if (A.st) A.viewZoom = A.st.zoom;
-    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going');
+    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going', 'present');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
       if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
@@ -3009,7 +3010,7 @@
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
-                      $('#scr-test').classList.remove('viewing', 'going', 'ro', 'fixing'); VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null;
+                      $('#scr-test').classList.remove('viewing', 'going', 'ro', 'fixing', 'present'); VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null;
                     } };
     if (window.SMLT) window.SMLT.init();
   }

@@ -1172,5 +1172,8 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 .pc-pres { display: inline-flex; align-items: center; text-decoration: none; color: var(--blue); border: 1.5px solid var(--blue); border-radius: 999px; font-weight: 600; }
 .pc-acts .gl-skipd { color: #8a4b00; font-weight: 600; align-self: center; }
 .pc-note { font-size: 13px; margin: 2px 0 16px; }
+/* #119 Present = the question + tools + Show answer + Refresh + "Q<n> · updated" only */
+#scr-test.going.present .q-mark, #scr-test.going.present .q-elim, #scr-test.going.present #btn-nav,
+#scr-test.going.present #btn-back, #scr-test.going.present #btn-next { display: none !important; }
 </style>
 

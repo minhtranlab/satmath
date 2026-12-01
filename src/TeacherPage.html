@@ -557,6 +557,11 @@
   }
   function pwtPresentShow(sid, who, d, again) {
     var ui = { refresh: function () { pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }); } };
+    if (d.ended && !d._plain) {                                          // #119 (Minh): the session summary, the same page as Control / the student
+      call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); })
+        .catch(function () { d._plain = true; pwtPresentShow(sid, who, d, again); });   // nothing answered: no summary → the plain line
+      return;
+    }
     if (d.ended || d.waiting) {                                          // a plain page: no question to show yet / any more
       X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = 'pwtp';
       body().innerHTML = '<div class="pp-wait"><button type="button" class="hz-link t-back" id="t-back">← Back</button><h1>Present</h1>' +
