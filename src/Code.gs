@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.20.2 (2026-12-01, Live race fix: the teacher Refresh never writes, cell-level writes under lock + flush, stale Check/Next told, Details never covers the Live strip)';
+var APP_VERSION = 'v0.21.0 (2026-12-01, Practise with teacher: Present + Control instead of Live; stale box; teacher-only writes under the lock)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -106,6 +106,11 @@ function commitWrites_() {
   var d = _dirtyTabs; _dirtyTabs = {};
   var c = null; try { c = CacheService.getScriptCache(); } catch (e) {}
   if (c) Object.keys(d).forEach(function (n) { try { c.put(tabVerKey_(n), newToken_(), 21600); } catch (e) {} });
+}
+/** #118 run fn under the ScriptLock (flush before release, see scriptLock_), reading fresh rows inside it. */
+function withLock_(fn) {
+  var lock = scriptLock_(); lock.waitLock(20000);
+  try { _tables = {}; _pre = null; return fn(); } finally { lock.releaseLock(); }
 }
 function scriptLock_() {
   var l = LockService.getScriptLock(), held = false;

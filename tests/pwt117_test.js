@@ -36,6 +36,7 @@ console.log('[server]');
   const p = JSON.parse(row(sid).plan || '[]'); p[0] = Object.assign({}, p[0], { qid: q4.qid });           // a stored plan that is out of date
   { const t0 = X.pwtFind_(sid); orig.up('Teacher_Sessions', t0._row, { plan: X.txt_(JSON.stringify(p)) }); }
   G.fresh(); W = []; G.call('pwtLive', [T, sid]); check(W.length === 0, 'Refresh with a stored plan that is out of date: 0 writes');
+  G.fresh(); W = []; G.call('pwtLive', [T, sid, 'present']); G.fresh(); G.call('pwtLive', [T, sid, 'control']); check(W.length === 0, '#118 Present Refresh + Control Refresh: 0 writes');
   // 2. updateRow_ writes only the named cells
   const realRange = null; let cols = [];
   const sh = X.sheet_('Teacher_Sessions'), gr = sh.getRange.bind(sh);
@@ -74,7 +75,7 @@ console.log('[server]');
     let errs = 0; t.on('pageerror', () => errs++); s.on('pageerror', () => errs++);
     await H.login(s, E.url, SC); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check');
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="' + SC + '"]'); await t.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await t.waitForSelector('#t-p-pwt[data-live]'); await t.click('#t-p-pwt'); await t.waitForSelector('#scr-test.going #go-live');
+    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live');   // #118 Present
     const cur = () => { G().fresh(); return G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid; };
     const keyOf = q => String(G().ctx.keyList_(G().ctx.libQuestions_([q])[0])[0]);
     const tq = async () => t.evaluate(() => { const g = SMLX.goState && SMLX.goState(); return { qid: g && g.o && g.o.live && g.o.live.qid, at: (document.querySelector('#gl-at') || {}).textContent || '' }; });
@@ -104,15 +105,16 @@ console.log('[server]');
       if (spr) await s.fill('#scr-test .q.on .spr-in', key); else await s.click('#scr-test .q.on .ch-row[data-l="' + key + '"] .ch');
       await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
       await refresh(); x = await tq(); steps++; if (x.qid === q) follow++;
-      if (k === 4) {                                                    // Details open: the drawer must not cover the strip
-        await t.click('#go-det'); await sleep(400);
+      if (k === 4) {                                                    // #118 Present: Show answer + CB explanation open: the drawer must not cover the strip
+        const tk = G().ctx.teacherKey; G().ctx.teacherKey = function () { const r = tk.apply(this, arguments); r.rationale_html = '<p>Made-up explanation for the test.</p>'; return r; };
+        await t.click('#go-show'); await t.waitForSelector('#go-rat'); await t.click('#go-rat'); await sleep(400); G().ctx.teacherKey = tk;
         const cover = await t.evaluate(() => { const d = document.querySelector('#go-drawer').getBoundingClientRect(), s = document.querySelector('#go-strip').getBoundingClientRect(); return { db: Math.round(d.bottom), st: Math.round(s.top) }; });
-        check(cover.db <= cover.st, 'Details open: the drawer ends at ' + cover.db + ' px, the Live strip starts at ' + cover.st + ' px (not covered)');
+        check(cover.db <= cover.st, 'CB explanation open: the drawer ends at ' + cover.db + ' px, the strip starts at ' + cover.st + ' px (not covered)');
         await shot(t, 'pwt117_details_open_strip_free');
       }
       await s.click('#btn-pwt-next');
       await s.waitForFunction(m => new RegExp('Q' + m + '\\b').test(document.querySelector('#view-bar').innerText) || document.querySelector('.modal, #modal-root.on'), k + 1, { timeout: 10000 }).catch(() => {});
-      if (k === 4) { await refresh(); x = await tq(); steps++; if (x.qid === cur()) follow++; check(x.qid === cur(), 'Details still open: Refresh works and shows the new question'); await t.click('#go-det').catch(() => {}); }
+      if (k === 4) { await refresh(); x = await tq(); steps++; if (x.qid === cur()) follow++; check(x.qid === cur(), 'the explanation still open: Refresh works and shows the new question'); }
     }
     check(n >= 8, n + ' questions done');
     check(follow === steps, 'the teacher\'s Live followed the student on every Refresh: ' + follow + '/' + steps);
@@ -130,10 +132,12 @@ console.log('[server]');
     const spr = !!(await s2.$('#scr-test .q.on .spr-in'));
     if (spr) await s2.fill('#scr-test .q.on .spr-in', kq); else await s2.click('#scr-test .q.on .ch-row[data-l="' + kq + '"] .ch');
     await s2.click('#btn-check');
-    await s2.waitForFunction(() => /not saved/.test(document.body.innerText), null, { timeout: 10000 });
+    await s2.waitForSelector('#modal-root.on .pwt-stale', { timeout: 10000 });
     const lab = await s2.$eval('#view-bar', e => e.innerText);
-    check(/already closed, so this answer was not saved/.test(await s2.evaluate(() => document.body.innerText)) && /Q\d/.test(lab), 'student on a stale page: the message "…was not saved…" + the current question (' + lab.split('\n')[0] + ')');
+    check(await s2.$eval('#modal-root .pwt-stale', e => e.textContent) === 'This question was already finished, so the answer you just gave was not saved. Here is your current question.' && /Q\d/.test(lab), '#118 student on a stale page: a box "…was not saved…" + the current question (' + lab.split('\n')[0] + ')');
     await shot(s2, 'pwt117_student_stale_told');
+    await sleep(6500); check(!!(await s2.$('#modal-root.on .pwt-stale')), 'the box stays until the student closes it (not a toast)');
+    await s2.click('#modal-root .btns .btn-blue'); check(!(await s2.$('#modal-root.on')) && !!(await s2.$('#btn-check')), 'OK → closed, the current question with Check');
     check(errs === 0, 'no page errors');
     G().fresh(); G().call('pwtEnd', [T, sid2]);
     H.englishOnly(E);

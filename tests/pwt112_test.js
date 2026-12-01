@@ -75,9 +75,9 @@ console.log('[server]');
     check(await s.$eval('#scr-test .q.on .q-ask', e => getComputedStyle(e).display) === 'none', 'no Ask teacher button in a session');
     // teacher
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
-    await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-pwt[data-live]');
-    await t.click('#t-p-pwt'); await t.waitForSelector('#scr-test.going #go-live');
-    check((await t.$$('#gl-up .gl-slot')).length >= 1, 'Live strip: Up next (' + (await t.$$('#gl-up .gl-slot')).length + ' slots)');
+    await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-ctl');
+    await t.click('#t-p-ctl'); await t.waitForSelector('#pc-up .gl-slot');
+    check((await t.$$('#gl-up .gl-slot')).length >= 1, 'Control: Up next (' + (await t.$$('#gl-up .gl-slot')).length + ' slots)');
     // Up next: change slot 1 level + Swap, then the student gets slot 1
     await t.selectOption('[data-uplv="0"]', 'E'); await t.waitForFunction(() => /Easy/.test(document.querySelector('[data-uplv="0"]').selectedOptions[0].textContent)); await sleep(400);
     const c1 = await t.$eval('[data-up="0"] .gl-code', e => e.textContent);

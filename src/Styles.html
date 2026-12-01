@@ -424,8 +424,7 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 #scr-test.going.fold-strip #go-strip > :not(.fold-btn) { display: none !important; }
 #scr-test.going.fold-strip #go-strip .fold-btn { top: 1px; height: 20px; width: 44px; border-width: 1px; }
 #scr-test.going.fold-strip #go-strip .fold-btn svg { transform: none; }
-#go-strip .gl-skipd { color: #8a4b00; font-weight: 600; align-self: center; }
-#go-strip .gl-at.gl-err, #pw-wait.gl-err { color: var(--red); font-weight: 600; }
+#go-strip .gl-at.gl-err, .pp-wait .gl-err { color: var(--red); font-weight: 600; }
 .rv-st.pwt-skip { color: #8a4b00; font-weight: 700; }
 .res-pwt-end { background: #eef4ff; border: 1.5px solid #c9d8f5; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
 .pwt-qs { width: 100%; border-collapse: collapse; font-size: 14.5px; }
@@ -469,13 +468,7 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 #scr-test.going #go-strip .gl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 #go-strip .gl-btns { display: inline-flex; gap: 8px; margin-left: auto; }
 #go-strip .gl-btns button { padding: 6px 12px; font-size: 14px; min-height: 32px; }
-#go-strip .gl-next b { font-family: ui-monospace, Menlo, monospace; }
 .pwt-row .pwt-card { border-color: var(--blue, #324dc7); }
-#go-strip .gl-up { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line-2); }
-#go-strip .gl-uph { font-weight: 700; }
-#go-strip .gl-slot { display: inline-flex; align-items: center; gap: 6px; }
-#go-strip .gl-slot select { min-height: 30px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; font: inherit; font-size: 13.5px; max-width: 190px; }
-#go-strip .gl-code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
 #scr-test.going #notes-panel.on { display: flex !important; flex-direction: column; }
 #pen-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 24px; background: #fff8e6; border-bottom: 1px solid var(--line-2); font-size: 14px; }
 #pen-bar[hidden] { display: none !important; }
@@ -1141,5 +1134,43 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 .t-past { margin-top: 18px; } .t-past summary { cursor: pointer; font-weight: 700; color: #5f6577; padding: 6px 0; }
 @media (max-width: 760px) { .t-arow { grid-template-columns: minmax(0, 1fr) auto; } .t-abtns { grid-column: 1 / -1; justify-content: flex-start; } }
 .hz-who .hz-link { white-space: nowrap; }
+/* #118 Practise with teacher: Present (the shared screen) + Control (the teacher's phone) */
+#scr-test.going .ch.pv-right { border-color: var(--green); } #scr-test.going .ch.pv-right .ltr { background: var(--green); border-color: var(--green); color: #fff; }
+.pv-tries { margin-top: 8px; font-size: 15px; color: var(--ink-2); } .pv-tries .ok { color: var(--green); } .pv-tries .no { color: var(--red); }
+.pwt-stale { margin: 0; font-size: 16px; line-height: 1.5; }
+.pp-wait { max-width: 640px; }
+.t-pwt-live { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 12px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: #fffaf0; }
+.t-pwt-one { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.t-pwt-one button { padding: 6px 14px; min-height: 34px; font-size: 14.5px; }
+.pc { max-width: 720px; margin: 0 auto; }
+.pc-top { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 3; background: #fff; padding: 6px 0; }
+.pc-top .t-back { margin: 0; } .pc-title { font-weight: 700; font-size: 18px; flex: 1; }
+.pc-top #pc-ref { min-height: 40px; padding: 8px 18px; }
+.pc-at { margin: 0 0 8px; font-size: 14px; } .pc-at.gl-err { color: var(--red); font-weight: 600; }
+.pc-card { display: block; border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; background: #fff; font-size: 15px; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
+.pc-card[hidden] { display: none !important; }
+.pc-who { display: flex; flex-direction: column; gap: 2px; background: #fffaf0; }
+.pc-next b, .pc-code { font-family: ui-monospace, Menlo, monospace; }
+.pc-stat .ok, .pc-qbox .ok { color: var(--green); } .pc-stat .no, .pc-qbox .no { color: var(--red); }
+.pc-qline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pc-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1.5px solid var(--line); color: var(--muted); }
+.pc-badge.ok { border-color: var(--green); color: var(--green); background: #eef8f1; } .pc-badge.no { border-color: var(--red); color: var(--red); background: #fdf0f2; }
+.pc-key { border-color: #bfe3c9; background: #f4fbf6; } .pc-rat { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-2); font-size: 14.5px; }
+.pc-rat img { max-width: 100%; height: auto; }
+.pc-lv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .pc-lab { font-weight: 700; }
+.pc-lv .go-box { width: 26px; height: 26px; }
+.pc-qbox summary { cursor: pointer; font-weight: 700; } .pc-qbody { margin-top: 8px; }
+.pc-qbody img { max-width: 100%; height: auto; } .pc-fig { margin: 6px 0; }
+.pc-chs { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.pc-ch { border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 10px; } .pc-ch.no { opacity: .55; text-decoration: line-through; } .pc-ch.ok { border-color: var(--green); }
+.pc-up .gl-up { display: flex; flex-direction: column; gap: 8px; } .pc-up .gl-uph { font-weight: 700; }
+.pc-up .gl-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pc-up .gl-slot select { min-height: 34px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; font: inherit; font-size: 14px; max-width: 100%; }
+.pc-up .gl-code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+.pc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; }
+.pc-acts > * { min-height: 42px; padding: 8px 14px; font-size: 15px; }
+.pc-pres { display: inline-flex; align-items: center; text-decoration: none; color: var(--blue); border: 1.5px solid var(--blue); border-radius: 999px; font-weight: 600; }
+.pc-acts .gl-skipd { color: #8a4b00; font-weight: 600; align-self: center; }
+.pc-note { font-size: 13px; margin: 2px 0 16px; }
 </style>
 

@@ -53,7 +53,9 @@
     document.getElementById('direct').href = APP_URL;
     f.addEventListener('load', function () { f.className = 'on'; try { f.focus(); } catch (e) {} });
     setTimeout(function () { document.getElementById('slow').hidden = false; }, 12000);
-    f.src = APP_URL;
+    // #118 "Open Present" / Control on another tab: …/satmath/#present=<12 hex> → the app opens it after the teacher signs in
+    var m = /^#(present|control)=([a-f0-9]{12})$/.exec(location.hash || '');
+    f.src = APP_URL + (m ? '?go=' + m[1] + '&ts=' + m[2] : '');
   })();
 </script>
 <noscript><p style="padding:16px">SAT Math Lib needs JavaScript. <a href="https://script.google.com/macros/s/AKfycbzLxXygbzZcsKnC-JmsdCURT0O9lS3n6RN7mi26-oecpB4cYPPNfV8w1J2-Z9KHl0or/exec">Open SAT Math Lib</a></p></noscript>

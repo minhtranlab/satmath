@@ -116,6 +116,7 @@ function pwtCurrent_(t, s, forceNext) {
   updateRow_('Sets', s._row, { qids: qs.join(','), n: qs.length, last_saved_at: nowIso_() }); s.qids = qs.join(','); s.n = qs.length; delete _setQ[String(s.set_id)];
   var f = { current_qid: txt_(p.qid), revealed_qid: '' }; if (assigned) f.next_qid = '';
   updateRow_('Teacher_Sessions', t._row, f); t.current_qid = p.qid; t.revealed_qid = ''; if (assigned) t.next_qid = '';
+  try { CacheService.getScriptCache().put('pwt_qat_' + String(t.session_id), JSON.stringify({ qid: p.qid, at: Date.now() }), 21600); } catch (e) {}   // #118 Control: time on this question
   pwtPlanSave_(t, pwtPlanFill_(t, s, plan.filter(function (x) { return x.qid !== p.qid; })));
   return p.qid;
 }
@@ -156,7 +157,7 @@ function pwtEndedView_(s) { return { ok: true, ended: true, by_teacher: true, se
 function pwtStaleView_(t, s) {
   var qid = pwtCurrent_(t, s, false);
   var o = qid ? pwtPayload_(t, s, qid) : { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' };
-  o.stale = true; o.stale_msg = 'That question was already closed, so this answer was not saved. Here is your current question.';
+  o.stale = true; o.stale_msg = 'This question was already finished, so the answer you just gave was not saved. Here is your current question.';   // #118 Minh's words
   return o;
 }
 /** #114 Student (after a reload): is this session still live? Nothing else — the summary opens with "Your teacher ended the session." */
@@ -266,35 +267,68 @@ function pwtTyping(code, sid, qid, value) {
 }
 
 /** Teacher: the Live view (on Refresh): the open question as a go-over (+ key), tries, the typing, the session line. */
-function pwtLive(code, sid) {
+/** #118 Teacher: the two screens of a session, each read ONLY on its own Refresh (READ-ONLY, #117: never writes).
+ *  mode 'present' (the screen shared with the student, iPad): the open question as the student sees it — tries, the
+ *    current choice — and nothing else: no key (Show answer = teacherKey, on press), no status, no plan, no level.
+ *  mode 'control' (default; the teacher's phone): status, the key + CB explanation, Up next, the level boxes (meta),
+ *    the question, the token for "Open Present". */
+function pwtLive(code, sid, mode) {
   requireTeacher_(code);
+  var present = mode === 'present';
   var t = pwtFind_(sid); if (!t) throw new Error('SESSION: This session was not found.');
   var s = findSet_(sid), st = findStudent_(t.student_code), name = st ? String(st.name || t.student_code) : String(t.student_code);
   var rows = responsesOf_(sid), qid = clean_(t.current_qid);
-  var info = { session_id: String(sid), student: name, student_code: normCode_(t.student_code), status: String(t.status), scope: pwtScopeName_(t), skills: pwtSkills_(t),
-               start_level: String(t.start_level), level: String(t.level_now || t.start_level), answered: rows.length,
-               right: rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length,
-               best: rows.filter(function (r) { return Number(r.best_correct) === 1; }).length, next: '', now: Date.now() };
-  var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
+  var info = { session_id: String(sid), student: name, status: String(t.status), mode: present ? 'present' : 'control', now: Date.now() };
+  if (!present) {
+    info.student_code = normCode_(t.student_code); info.scope = pwtScopeName_(t); info.skills = pwtSkills_(t);
+    info.start_level = String(t.start_level); info.level = String(t.level_now || t.start_level); info.answered = rows.length;
+    info.right = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length;
+    info.best = rows.filter(function (r) { return Number(r.best_correct) === 1; }).length; info.next = ''; info.token = pwtToken_(sid);
+    var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
+  }
   if (String(t.status) !== 'live') return { ok: true, live: info, ended: true };
-  // #117 READ-ONLY: the teacher's Refresh never writes. A plan that is out of date is re-planned for the screen only; the
-  // student's Next (or a teacher edit) saves it inside the lock. (#116: a save here put an old current_qid back.)
-  var plan = pwtPlanFill_(t, s, pwtPlanOf_(t));
-  info.upnext = pwtPlanView_(plan);                                   // #112 the next 3 the app plans (no answer)
-  var seen = {}, sk = pwtSkills_(t); info.skill_opts = [];
-  SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; info.skill_opts.push({ skill: r.skill, name: r.skill_name }); } });
-  if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
+  if (!present) {
+    // #117 READ-ONLY: a plan that is out of date is re-planned for the screen only; the student's Next (or a teacher edit)
+    // saves it inside the lock. (#116: a save here put an old current_qid back.)
+    info.upnext = pwtPlanView_(pwtPlanFill_(t, s, pwtPlanOf_(t)));    // #112 the next 3 the app plans (no answer)
+    var seen = {}, sk = pwtSkills_(t); info.skill_opts = [];
+    SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; info.skill_opts.push({ skill: r.skill, name: r.skill_name }); } });
+    if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
+  }
   if (!qid) return { ok: true, live: info, waiting: true };
   var d = goOverData(code, [qid]);
   var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; info.no = q.display_no; }
   var r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
-  info.qid = qid; info.code = d.questions[0].code || '';
+  info.qid = qid;
   info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
   info.skipped = respAllOf_(sid).some(function (x) { return String(x.qid) === qid && keySkip_(x); });
   info.state = info.skipped ? 'skipped' : !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : isYes_(r.locked) || String(r.locked) === '1' ? 'locked' : 'wrong';
-  try { var ty = JSON.parse(CacheService.getScriptCache().get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
+  var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
+  try { var ty = cache && JSON.parse(cache.get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
+  if (present) {                                                     // #118 the shared screen: no key, no level, no code
+    d.keys = {}; d.questions[0].meta = null; d.questions[0].code = '';
+  } else {
+    info.code = d.questions[0].code || '';
+    try { var at = cache && JSON.parse(cache.get('pwt_qat_' + String(sid)) || 'null'); if (at && at.qid === qid) info.q_sec = Math.max(0, Math.round((Date.now() - at.at) / 1000)); } catch (e) {}
+    info.hint_html = '';                                             // #118 a place for a hint (Verbal later); Math has none
+  }
   d.live = info;
   return d;
+}
+/** #118 "Open Present": a short token for the link (…/#present=<token>), never the session id (it holds the student's code)
+ *  and never the teacher code; the teacher signs in on that tab, then the app finds the live session with this token. */
+function pwtToken_(sid) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'sml-pwt|' + String(sid)), h = '';
+  for (var i = 0; i < 6; i++) { var v = (b[i] + 256) % 256; h += (v < 16 ? '0' : '') + v.toString(16); }
+  return h;
+}
+function pwtByToken(code, tok) {
+  requireTeacher_(code);
+  tok = String(tok || '').toLowerCase();
+  var t = pwtRows_().filter(function (r) { return String(r.status) === 'live' && pwtToken_(r.session_id) === tok; })[0];
+  if (!t) return { ok: false, msg: 'This session has ended or was not found.' };
+  var st = findStudent_(t.student_code);
+  return { ok: true, session_id: String(t.session_id), student: st ? String(st.name || t.student_code) : String(t.student_code) };
 }
 
 /** Teacher: "Assign next" — one question served next (a code / qid, or a skill + level picked by the app). */

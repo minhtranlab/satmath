@@ -98,8 +98,8 @@ console.log('[server]');
     check((await t.$$('#modal-root [name=sk]')).length === 19 && !!(await t.$('#modal-root [name=all]')) && await t.$eval('#modal-root [name=lv]', e => e.value) === 'M', 'dialog: 19 skills + "Random — all skills" + start level (Medium)');
     await shot(t, 'pwt110_start');
     await t.click('#modal-root [name=sk][value="H.B"]'); await t.selectOption('#modal-root [name=lv]', 'M');
-    await t.click('#modal-root .btns .btn-blue'); await t.waitForSelector('#pw-wait');
-    check(/Waiting for the student/.test(await t.$eval('#t-body', e => e.innerText)), 'Start → Live: waiting for the student (Refresh · Assign next · End)');
+    await t.click('#modal-root .btns .btn-blue'); await t.waitForSelector('#pc #pc-main .pc-who');
+    check(/Waiting for the student/.test(await t.$eval('#t-body', e => e.innerText)) && !!(await t.$('#pc-ref')) && !!(await t.$('#pc-asg')) && !!(await t.$('#pc-end')), 'Start → Control: waiting for the student (Refresh · Assign next · End)');
     // student
     await H.login(s, E.url, 'FX-T01'); await s.waitForSelector('#pwt-card');
     check(/Practise with your teacher/i.test(await s.$eval('#pwt-card', e => e.innerText)) && /Linear functions/i.test(await s.$eval('#pwt-card', e => e.innerText)), 'student home: the card at the top (scope shown)');
@@ -116,36 +116,42 @@ console.log('[server]');
     await s.click('#btn-check'); await s.waitForFunction(() => /Not yet/.test(document.querySelector('#view-bar').innerText));
     check(/✗ Not yet/.test(await s.$eval('#view-bar', e => e.innerText)) && !(await s.$('#btn-pwt-next')), 'wrong → "✗ Not yet", no Next yet (#112: right first)');
     await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
-    // teacher refresh
-    await t.click('#pw-ref'); await t.waitForSelector('#scr-test.going #go-live');
-    const live = await t.$eval('#go-live', e => e.innerText);
-    check(/Test Student/.test(live) && /First try 0\/1/.test(live) && new RegExp('Tries: ' + wrong).test(live) && /wrong/.test(live), 'teacher Refresh → the same question + "First try 0/1" + tries (' + wrong + ' ✗)');
-    check(!(await t.$('#go-stu')) && !!(await t.$('#go-show')), 'Live bar: Show answer (teacher only), no "Student\'s answer"');
-    await t.click('#go-show'); await t.waitForSelector('.go-key');
-    check(new RegExp(key).test(await t.$eval('.go-key', e => e.innerText)), 'Show answer → the key on the teacher\'s screen');
+    // teacher: Control (this laptop) + Present (another tab / the iPad)
+    await t.click('#pc-ref'); await t.waitForSelector('#pc-stat');
+    const live = await t.$eval('#pc-main', e => e.innerText);
+    check(/Test Student/.test(live) && /First try 0\/1/.test(live) && new RegExp('Tries: ' + wrong).test(live) && /wrong/.test(live), 'Control Refresh → "First try 0/1" + tries (' + wrong + ' ✗)');
+    check(new RegExp(key).test(await t.$eval('#pc-key .go-key', e => e.innerText)), 'Control: the key (teacher only)');
+    const p2 = (await E.newPage('ipad')).page;
+    await H.login(p2, E.url, T); await p2.waitForSelector('[data-prof="FX-T01"]'); await p2.$eval('[data-prof="FX-T01"]', e => e.click());
+    await p2.waitForSelector('#t-p-pres'); await p2.click('#t-p-pres'); await p2.waitForSelector('#scr-test.going #go-live'); await waitMath(p2);
+    check(!(await p2.$('#go-stu')) && !!(await p2.$('#go-show')) && !(await p2.$('.go-key')), 'Present: Show answer, no key on screen, no "Student\'s answer"');
+    await p2.click('#go-show'); await p2.waitForSelector('.go-key');
+    check(new RegExp(key).test(await p2.$eval('.go-key', e => e.innerText)), 'Present: Show answer → the key');
     check(!(await s.$('.go-key')) && !(await s.$('.rv-key')), 'nothing on the student\'s screen');
     await shot(t, 'pwt110_live');
     // the student fixes it, the teacher sees it on Refresh only
     if (mcq) { await s.click('#scr-test .q.on .ch-row[data-l="' + key + '"] .ch'); } else { await s.fill('#scr-test .q.on .spr-in', key); }
     await s.click('#btn-check'); await s.waitForFunction(() => /Fixed/.test(document.querySelector('#view-bar').innerText));
     await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
-    check(!/fixed/.test(await t.$eval('#go-live', e => e.innerText)), 'teacher screen unchanged until Refresh (no polling)');
-    await t.click('#gl-ref'); await t.waitForFunction(() => /fixed/.test(document.querySelector('#go-live').innerText));
-    check(/fixed ✓/.test(await t.$eval('#go-live', e => e.innerText)), 'Refresh → "fixed ✓"');
+    check(!/fixed/.test(await t.$eval('#pc-main', e => e.innerText)), 'Control unchanged until Refresh (no polling)');
+    await t.click('#pc-ref'); await t.waitForFunction(() => /fixed/.test(document.querySelector('#pc-main').innerText));
+    check(/fixed ✓/.test(await t.$eval('#pc-stat', e => e.innerText)), 'Refresh → "fixed ✓"');
     // Assign next
     const other = G().ctx.livePool_().find(r => r.skill === 'Q.B'), oc = G().ctx.questionRows_().find(r => r.qid === other.qid).code;
-    await t.click('#gl-asg'); await t.waitForSelector('#modal-root.on [name=code]');
+    await t.click('#pc-asg'); await t.waitForSelector('#modal-root.on [name=code]');
     await t.fill('#modal-root [name=code]', oc); await t.click('#modal-root .btns .btn-blue');
-    await t.waitForFunction(c => document.querySelector('#go-live') && document.querySelector('#go-live').innerText.indexOf('Next: ' + c) >= 0, oc);
-    check(true, 'Assign next (code ' + oc + ') → "Next: ' + oc + '" in the Live strip');
+    await t.waitForFunction(c => document.querySelector('#pc-main') && document.querySelector('#pc-main').innerText.indexOf('Next: ' + c) >= 0, oc);
+    check(true, 'Assign next (code ' + oc + ') → "Next: ' + oc + '" on Control');
     await s.click('#btn-pwt-next'); await s.waitForFunction(q => { const b = document.querySelector('#scr-test .q.on'); return b && document.querySelector('#btn-check'); });
     G().fresh();
     check(G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid === other.qid, 'student Next → the assigned question');
     await shot(s, 'pwt110_student_q');
-    await t.click('#gl-ref'); await sleep(800);
-    check(new RegExp(oc).test(await t.$eval('#view-bar', e => e.innerText)), 'teacher Refresh → the new question');
+    await t.click('#pc-ref'); await t.waitForFunction(c => document.querySelector('#pc-stat') && document.querySelector('#pc-stat').innerText.indexOf(c) >= 0, oc, { timeout: 8000 }).catch(() => {});
+    check(new RegExp(oc).test(await t.$eval('#pc-stat', e => e.innerText)), 'Control Refresh → the new question');
+    await p2.click('#gl-ref'); await p2.waitForFunction(() => /Q2/.test(document.querySelector('#view-bar').innerText), null, { timeout: 8000 }).catch(() => {});
+    check(/Q2/.test(await p2.$eval('#view-bar', e => e.innerText)) && !new RegExp(oc).test(await p2.$eval('#view-bar', e => e.innerText)), 'Present Refresh → Q2 (no code on the shared screen)');
     // End
-    await t.click('#gl-end'); await t.waitForSelector('#modal-root.on'); await t.click('#modal-root .btns .btn-blue');
+    await t.click('#pc-end'); await t.waitForSelector('#modal-root.on'); await t.click('#modal-root .btns .btn-blue');
     await t.waitForSelector('#scr-result.on', { timeout: 15000 });
     check(/Practise with teacher/.test(await t.$eval('#scr-result', e => e.innerText)), 'End → the teacher sees the normal result screen');
     await shot(t, 'pwt110_result');

@@ -234,7 +234,11 @@
     var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(r.target.title) + '</h1>' +
       '<div class="t-chips">' + r.members.map(function (m) { return '<button type="button" class="t-chip" data-prof="' + esc(m.code) + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>' +
       '<div class="t-actions">' + (isCls ? (clsRow() && !clsRow().active ? '<button class="btn-blue" type="button" id="t-restore-cl">Restore class</button>' : '<button class="btn-outline" type="button" id="t-arch-cl">Archive class</button><button class="btn-outline" type="button" id="t-edit-cl">Edit class</button>') : '') +
-      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">' + ((r.pwt || []).length ? 'Live (' + r.pwt.length + ')' : 'Practise with teacher') + '</button>' : '') + refreshBtn() + '</div></div>';
+      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">Practise with teacher</button>' : '') + refreshBtn() + '</div></div>';
+    if ((r.pwt || []).length) h += '<div class="t-pwt-live">' + r.pwt.map(function (l, i) {   // #118 practising now: Present / Control
+      var m = r.members.filter(function (x) { return x.code === l.student_code; })[0], nm = m ? m.name : l.student_code;
+      return '<span class="t-pwt-one"><span>Practising now: <b>' + esc(nm) + '</b></span>' + pwtBtns(l.session_id, nm, 't-c' + i) + '</span>';
+    }).join('') + '</div>';
     h += '<div class="t-bar"><label>Look at <select id="t-scope" class="field">' + r.scopes.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === r.scope ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select></label>' +
       '<input id="t-search" class="field" placeholder="Find a question: E326, M12, CB id…" autocomplete="off" value="' + esc(T.filter) + '"></div>';
     h += '<div class="t-tabs" role="tablist">' + [['go', 'What to go over'], ['grid', 'Grid'], ['asg', 'Assignments (' + r.assignments.length + ')'], ['book', 'Book chapters']].filter(function (t) { return t[0] !== 'book' || r.target.kind !== 'all'; }).map(function (t) {
@@ -247,10 +251,9 @@
     var ac = $('#t-arch-cl'); if (ac) ac.onclick = function () { archiveClass(cr(), true); };
     var rc = $('#t-restore-cl'); if (rc) rc.onclick = function () { archiveClass(cr(), false); };
     var na = $('#t-new-asg'); if (na) na.onclick = function () { openBuilder(r.target.kind === 'student' ? 'st:' + r.target.id : r.target.id); };
+    pwtBtnsBind(body());
     var pw = $('#t-pwt'); if (pw) pw.onclick = function () {
-      var live = r.pwt || [];
-      if (live.length === 1) { var m0 = r.members.filter(function (m) { return m.code === live[0].student_code; })[0]; pwtLiveOpen(live[0].session_id, m0 ? m0.name : ''); return; }
-      pwtStartDlg(r.members, live);
+      pwtStartDlg(r.members, r.pwt || []);
     };
     $('#t-scope').onchange = function () { openClass(T.target, this.value, true); };
     var si = $('#t-search');
@@ -502,10 +505,15 @@
     }; });
   }
 
-  /* ================= #110 Practise with teacher (Live) =================
-     Start: student (class screen) + skills or "Random — all skills" + start level → pwtStart → the Live view.
-     Live = the go-over of the student's open question (+ key on Show answer, pen) with a strip: who, scope, level, first try,
-     what is chosen / typed now, tries · Refresh (the only read) · Assign next · End (→ the normal result). */
+  /* ================= #110 Practise with teacher → #118 two teacher screens: Present + Control =================
+     Start: student (class screen / profile) + skills or "Random — all skills" + start level → pwtStart → Control.
+     Present (the screen shared with the student, iPad first): the student's open question as the student sees it (tries
+       crossed out, the current choice marked) + pen, paper, Desmos / Reference, Show answer (teacherKey, on press only),
+       Refresh and "Q<n> · updated hh:mm:ss". No key before Show answer, no status, no controls.
+     Control (the teacher's phone, 375 px first; a laptop tab is fine): status, the key + CB explanation, Up next, Assign
+       next, the question's level boxes, Skip — key problem, End, Refresh, Open Present (a new tab; the teacher signs in
+       there; the link holds a short token, never a code), a "Question" box (closed by default), a place for a Hint.
+     Each screen reads ONLY on its own Refresh (pwtLive, read-only #117) — no polling, nothing pushed between them. */
   var PWT = { skills: null };
   function pwtSkills() { return PWT.skills ? Promise.resolve(PWT.skills) : call('pwtSkillList', A.code).then(function (r) { PWT.skills = r.skills; return r.skills; }); }
   function pwtStartDlg(members, live) {
@@ -521,79 +529,181 @@
         var who = x.vals.who || members[0].code, name = (members.filter(function (m) { return m.code === who; })[0] || members[0]).name;
         var skills = (x.vals.all || []).length ? ['*'] : x.vals.sk;
         toast('Starting…', 1500);
-        call('pwtStart', A.code, who, skills, x.vals.lv).then(function (r) { stale(/^(prof\||cv\|)/); pwtLiveOpen(r.session_id, name); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+        call('pwtStart', A.code, who, skills, x.vals.lv).then(function (r) { stale(/^(prof\||cv\|)/); pwtControlOpen(r.session_id, name); }).catch(function (e) { toast(X.errMsg(e), 3500); });
       });
     }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
-  function pwtBack() { X.show('scr-teacher'); stale(/^(prof\||cv\|)/); window.SMLT.show(); }
-  function pwtLiveOpen(sid, who) {
-    toast('Loading the Live view…', 1500);
-    call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
-  }
-  function pwtUI(sid, who) {
-    return {
-      // #117 the button never stays on "Refreshing…": success redraws the strip; an error (or no answer in 30 s) puts the
-      // button back and writes a red line in the strip
-      refresh: function () {
-        var over = false, fail = function (msg) {
-          var b = $('#gl-ref') || $('#pw-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
-          var at = $('#gl-at') || $('#pw-wait'); if (at) { at.textContent = 'Refresh failed · ' + msg + ' · try again'; at.classList.add('gl-err'); }
-          toast('Refresh failed · ' + msg, 3000);
-        };
-        var tm = setTimeout(function () { over = true; fail('no answer from the server'); }, 30000);
-        call('pwtLive', A.code, sid).then(function (d) {
-          clearTimeout(tm);
-          try { pwtShow(sid, who, d, true); } catch (e) { fail(X.errMsg(e)); }
-        }).catch(function (e) { clearTimeout(tm); if (!over) fail(X.errMsg(e)); });
-      },
-      assign: function () { pwtAssignDlg(sid, who); },
-      skip: function (btn) {                                             // #114 key problem: the student cannot pass it → Asked list, no credit
-        dialog('Skip this question?', '<p>Use this when the key looks wrong. The question goes to your Asked list for a key check and is not scored. The student moves on at their next Check.</p>',
-               [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Skip — key problem', value: 1 }]).then(function (x) {
-          if (!x.v) return;
-          if (btn) { btn.disabled = true; btn.textContent = 'Skipping…'; }
-          call('pwtSkip', A.code, sid).then(function (r) { toast('Skipped · ' + (r.code || '') + ' is in your Asked list', 2500); stale(/^(home|prof\||cv\||asks)/); call('pwtLive', A.code, sid).then(function (d) { pwtShow(sid, who, d, true); }); })
-            .catch(function (e) { toast(X.errMsg(e), 3000); if (btn) { btn.disabled = false; btn.textContent = 'Skip — key problem'; } });
-        });
-      },
-      plan: function (i, spec) {                                         // #112 Up next: skill / level / Swap → the app re-plans the rest
-        call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); var G = X.goState && X.goState(); if (G && G.o && G.o.live) { G.o.live.upnext = r.upnext; X.goRefresh(); } })
-          .catch(function (e) { toast(X.errMsg(e), 3000); var G = X.goState && X.goState(); if (G) X.goRefresh(); });
-      },
-      end: function () {
-        dialog('End this session?', '', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
-          if (!x.v) return;
-          call('pwtEnd', A.code, sid).then(function (r) {
-            stale(/^(home|prof\||cv\|)/);
-            if (r.submitted) { call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); }).catch(function (e) { toast(X.errMsg(e)); pwtBack(); }); }
-            else { toast('Ended · no answers', 2500); X.exitViewerQuiet && X.exitViewerQuiet(); pwtBack(); }
-          }).catch(function (e) { toast(X.errMsg(e), 3000); });
-        });
-      }
+  var PWT_PAGES = 'https://minhtranlab.github.io/satmath/';
+  function pwtBack() { PC = null; X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = PWT.from || 'home'; PWT.from = null; stale(/^(prof\||cv\|)/); window.SMLT.show(); }
+  function pwtFrom() { if (T.view !== 'pwtc' && T.view !== 'pwtp') PWT.from = T.view; }
+  /** #117 the Refresh button never stays on "Refreshing…": an error (or no answer in 30 s) puts it back + a red line. */
+  function pwtRead(sid, mode, ok, ids) {
+    var over = false, fail = function (msg) {
+      var b = $(ids.btn); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
+      var at = $(ids.at); if (at) { at.textContent = 'Refresh failed · ' + msg + ' · try again'; at.classList.add('gl-err'); }
+      toast('Refresh failed · ' + msg, 3000);
     };
+    var b0 = $(ids.btn); if (b0) { b0.disabled = true; b0.textContent = 'Refreshing…'; }
+    var tm = setTimeout(function () { over = true; fail('no answer from the server'); }, 30000);
+    call('pwtLive', A.code, sid, mode).then(function (d) { clearTimeout(tm); if (over) return; try { ok(d); } catch (e) { fail(X.errMsg(e)); } })
+      .catch(function (e) { clearTimeout(tm); if (!over) fail(X.errMsg(e)); });
   }
-  function pwtShow(sid, who, d, again) {
-    var ui = pwtUI(sid, who);
-    if (d.ended) { toast('This session has ended.', 2500); call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); }).catch(function () { pwtBack(); }); return; }
-    if (d.waiting) {                                                    // the student has not opened it yet: a small page, same buttons
-      X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = 'pwt';
-      var L = d.live;
-      body().innerHTML = '<button type="button" class="hz-link t-back" id="t-back">← Back</button><h1>Practise with teacher</h1>' +
-        '<p class="t-pwt-line"><b>' + esc(L.student) + '</b> · ' + esc(L.scope) + ' · ' + ({ E: 'Easy', M: 'Medium', H: 'Hard' }[L.level] || L.level) + (L.next ? ' · Next: <b>' + esc(L.next) + '</b>' : '') + '</p>' +
-        '<p class="muted" id="pw-wait">Waiting for the student · ' + new Date(L.now).toTimeString().slice(0, 5) + '</p>' +
-        '<div class="t-actions"><button type="button" class="btn-blue" id="pw-ref">Refresh</button><button type="button" class="btn-outline" id="pw-asg">Assign next</button><button type="button" class="btn-outline" id="pw-end">End</button></div>';
+  function pwtStamp(L) { return (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8); }
+
+  /* ---------------- Present ---------------- */
+  function pwtPresentOpen(sid, who) {
+    pwtFrom(); toast('Loading Present…', 1500);
+    call('pwtLive', A.code, sid, 'present').then(function (d) { pwtPresentShow(sid, who, d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+  }
+  function pwtPresentShow(sid, who, d, again) {
+    var ui = { refresh: function () { pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }); } };
+    if (d.ended || d.waiting) {                                          // a plain page: no question to show yet / any more
+      X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = 'pwtp';
+      body().innerHTML = '<div class="pp-wait"><button type="button" class="hz-link t-back" id="t-back">← Back</button><h1>Present</h1>' +
+        '<p class="t-pwt-line"><b>' + esc(d.live.student) + '</b></p>' +
+        (d.ended ? '<p>This session has ended.</p>' : '<p class="muted" id="gl-at">Waiting for the student · ' + pwtStamp(d.live) + '</p><div class="t-actions"><button type="button" class="btn-blue" id="gl-ref">Refresh</button></div>') + '</div>';
       $('#t-back').onclick = function () { pwtBack(); };
-      $('#pw-ref').onclick = function () { this.disabled = true; this.textContent = 'Refreshing…'; ui.refresh(); };
-      $('#pw-asg').onclick = ui.assign; $('#pw-end').onclick = ui.end;
+      if (!d.ended) $('#gl-ref').onclick = ui.refresh;
       return;
     }
     var G = X.goState && X.goState();
-    if (again && G && G.o && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); return; }   // same question: only the strip
-    X.goOver(d, { sid: 'pwt', qid: d.live.qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, liveUI: ui, back: pwtBack });
+    if (again && G && G.o && G.o.present && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); return; }   // same question: the ink stays
+    X.goOver(d, { sid: 'pwt', qid: d.live.qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, present: true, liveUI: ui, back: pwtBack });
   }
-  function pwtAssignDlg(sid, who) {
+
+  /* ---------------- Control ---------------- */
+  var PC = null;
+  function pwtControlOpen(sid, who) {
+    pwtFrom(); X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = 'pwtc';
+    PC = { sid: sid, who: who, d: null, rat: false, undo: null };
+    body().innerHTML = '<div class="pc" id="pc"><div class="pc-top"><button type="button" class="hz-link t-back" id="t-back">← Back</button><span class="pc-title">Control</span>' +
+      '<button type="button" class="btn-blue" id="pc-ref">Refresh</button></div><p class="muted pc-at" id="pc-at"></p><div id="pc-main"><div class="spinner"></div></div></div>';
+    $('#t-back').onclick = function () { pwtBack(); };
+    $('#pc-ref').onclick = pcLoad;
+    pcLoad();
+  }
+  function pcLoad() {
+    var me = PC; if (!me) return;
+    pwtRead(me.sid, 'control', function (d) { if (PC === me) pcRender(d); }, { btn: '#pc-ref', at: '#pc-at' });
+  }
+  function pcRender(d) {
+    var L = d.live, me = PC; me.d = d; me.who = L.student;
+    var b = $('#pc-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
+    var at = $('#pc-at'); at.classList.remove('gl-err'); at.textContent = pwtStamp(L);
+    if (d.ended) {                                                       // ended (here or elsewhere): the normal result
+      $('#pc-main').innerHTML = '<p>This session has ended.</p>';
+      call('teacherResult', A.code, me.sid).then(function (res) { if (PC === me) X.renderResult(res); }).catch(function () {});
+      return;
+    }
+    var DNn = { E: 'Easy', M: 'Medium', H: 'Hard' }, q = (d.questions || [])[0], k = q ? (d.keys || {})[q.qid] : null;
+    var h = '<section class="pc-card pc-who"><b>' + esc(L.student) + '</b><span>' + esc(L.scope) + ' · ' + (DNn[L.level] || L.level) + '</span><span class="muted">First try ' + L.right + '/' + L.answered + ' this session</span>' +
+      (L.next ? '<span class="pc-next">Next: <b>' + esc(L.next) + '</b></span>' : '') + '</section>';
+    if (d.waiting) h += '<section class="pc-card"><p class="muted">Waiting for the student to open the first question.</p></section>';
+    else {
+      var st = { working: 'working', right: 'right ✓', fixed: 'fixed ✓', locked: 'locked', wrong: 'wrong ✗', skipped: 'skipped — key problem' }[L.state] || '';
+      var t1 = (L.tries || [])[0], badge = t1 ? '<span class="pc-badge ' + (t1.ok ? 'ok' : 'no') + '">First try ' + (t1.ok ? '✓' : '✗') + '</span>' : '<span class="pc-badge">First try —</span>';
+      var tries = (L.tries || []).map(function (t) { return esc(t.a || '–') + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' → ');
+      h += '<section class="pc-card pc-stat" id="pc-stat"><div class="pc-qline"><b>Q' + esc(L.no || '') + '</b> <span class="muted pc-code">' + esc(L.code || '') + '</span> ' + badge + '</div>' +
+        '<div>Now: ' + (L.typing ? '<b>' + esc(L.typing) + '</b>' + (L.typing_s !== undefined ? ' <span class="muted">' + X.durStr(L.typing_s) + ' ago</span>' : '') : '<span class="muted">—</span>') + '</div>' +
+        '<div>Tries: ' + (tries || '<span class="muted">none</span>') + (st ? ' · ' + st : '') + '</div>' +
+        (L.q_sec !== undefined ? '<div>On this question: ' + X.durStr(L.q_sec) + '</div>' : '') + '</section>';
+      if (k) h += '<section class="pc-card pc-key" id="pc-key"><div><span class="go-key">Correct answer: <b>' + esc(k.key.join(' or ')) + '</b></span>' +
+        (k.rationale_html ? ' <button type="button" class="hz-link" id="pc-rat">' + (me.rat ? 'Hide CB explanation' : 'CB explanation') + '</button>' : '') + '</div>' +
+        (k.rationale_html ? '<div class="pc-rat" id="pc-ratbox"' + (me.rat ? '' : ' hidden') + '>' + k.rationale_html + '</div>' : '') + '</section>';
+      h += '<section class="pc-card pc-hint" id="pc-hint"' + (L.hint_html ? '' : ' hidden') + '>' + (L.hint_html ? '<b>Hint</b> ' + L.hint_html : '') + '</section>';   // #118 a place for a hint (Verbal later)
+      if (q && q.meta) h += '<section class="pc-card pc-lv" id="pc-lv">' + pcLevelHtml(q) + '</section>';
+      if (q) h += '<details class="pc-card pc-qbox" id="pc-qbox"' + (me.qOpen ? ' open' : '') + '><summary>Question</summary><div class="pc-qbody" id="pc-qbody">' + pcQHtml(q, L) + '</div></details>';
+    }
+    h += '<section class="pc-card pc-up" id="pc-up">' + pcUpHtml(L) + '</section>';
+    h += '<div class="pc-acts">' + '<button type="button" class="btn-outline" id="pc-asg">Assign next</button>' +
+      (d.waiting ? '' : L.skipped ? '<span class="gl-skipd" id="pc-skipd">Skipped — key problem · the student moves on at the next Check</span>' : '<button type="button" class="btn-outline" id="pc-skip">Skip — key problem</button>') +
+      '<button type="button" class="btn-outline" id="pc-end">End</button>' +
+      '<a class="btn-outline pc-pres" id="pc-present" href="' + PWT_PAGES + '#present=' + esc(L.token) + '" target="_blank" rel="noopener">Open Present</a></div>' +
+      '<p class="muted pc-note">Open Present opens a new tab: sign in there with the teacher code.</p>';
+    $('#pc-main').innerHTML = h;
+    pcBind();
+    var qb = $('#pc-qbody'); if (qb && me.qOpen) X.typeset(qb);
+    var rb = $('#pc-ratbox'); if (rb && me.rat) X.typeset(rb);
+  }
+  function pcLevelHtml(q) {
+    var m = q.meta, cur = m.difficulty + m.level, LV = ['E1', 'E2', 'E3', 'M1', 'M2', 'M3', 'H1', 'H2', 'H3'], DN = { E: 'Easy', M: 'Medium', H: 'Hard' };
+    return '<span class="pc-lab">Level</span><span class="go-lv" role="group" aria-label="Level of this question">' + LV.map(function (x, i) {
+      return (i && i % 3 === 0 ? '<i class="go-sep">·</i>' : '') + '<label class="go-box' + (x === cur ? ' on' : '') + '" title="' + DN[x[0]] + ' ' + x[1] + '"><input type="checkbox" data-pclv="' + x + '" aria-label="' + DN[x[0]] + ' ' + x[1] + '"' + (x === cur ? ' checked' : '') + '></label>';
+    }).join('') + '</span>' + (m.cb_difficulty ? '<span class="muted">' + (m.source === 'CB' ? 'CB: ' : 'Label: ') + (DN[m.cb_difficulty] || m.cb_difficulty) + '</span>' : '') +
+      (PC.undo && PC.undo.qid === q.qid ? ' <button type="button" class="hz-link" id="pc-lvundo">Undo</button>' : '');
+  }
+  function pcQHtml(q, L) {                                              // the question for a glance (no key marks; the tries)
+    var tries = L.tries || [], figs = function (pos, ch) { return (q.figures || []).filter(function (f) { return f.position === pos && (ch === undefined || f.choice === ch); }).map(function (f) { return f.src ? '<div class="pc-fig"><img src="' + esc(f.src) + '" alt="' + esc(f.alt) + '"></div>' : ''; }).join(''); };
+    var h = figs('before_stem') + '<div class="pc-stem">' + q.stem_html + '</div>' + figs('in_stem') + figs('after_stem');
+    if ((q.type || 'mcq') === 'mcq') h += '<div class="pc-chs">' + (q.choices || []).map(function (c) {
+      var tr = tries.filter(function (t) { return String(t.a).toUpperCase() === c.label; })[0];
+      return '<div class="pc-ch' + (tr ? (tr.ok ? ' ok' : ' no') : '') + '"><b>' + esc(c.label) + '</b> <span>' + c.html + '</span>' + figs('in_choice', c.label) + '</div>';
+    }).join('') + '</div>';
+    return h;
+  }
+  /** #112 "Up next": the next 3 the app plans (skill · level · code, no answer); change skill / level, or Swap. */
+  function pcUpHtml(L) {
+    var up = L.upnext || []; if (!up.length) return '<span class="gl-uph">Up next</span> <span class="muted">—</span>';
+    var sk = (L.skill_opts || []), lv = { E: 'Easy', M: 'Medium', H: 'Hard' };
+    return '<div class="gl-up" id="gl-up"><span class="gl-uph">Up next</span>' + up.map(function (x) {
+      var opts = sk.some(function (o) { return o.skill === x.skill; }) ? sk : [{ skill: x.skill, name: x.skill_name }].concat(sk);
+      return '<div class="gl-slot" data-up="' + x.i + '"><b>' + (x.i + 1) + '.</b> <span class="gl-code">' + esc(x.code) + '</span>' +
+        '<select class="gl-sk" data-upsk="' + x.i + '" aria-label="Skill">' + opts.map(function (o) { return '<option value="' + esc(o.skill) + '"' + (o.skill === x.skill ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>' +
+        '<select class="gl-lv" data-uplv="' + x.i + '" aria-label="Level">' + ['E', 'M', 'H'].map(function (l) { return '<option value="' + l + '"' + (l === x.level ? ' selected' : '') + '>' + lv[l] + '</option>'; }).join('') + '</select>' +
+        '<button type="button" class="hz-link" data-upsw="' + x.i + '">Swap</button></div>';
+    }).join('') + '</div>';
+  }
+  function pcBind() {
+    var me = PC, d = me.d, L = d.live, sid = me.sid;
+    var rat = $('#pc-rat'); if (rat) rat.onclick = function () { me.rat = !me.rat; var bx = $('#pc-ratbox'); bx.hidden = !me.rat; rat.textContent = me.rat ? 'Hide CB explanation' : 'CB explanation'; if (me.rat) X.typeset(bx); };
+    var qb = $('#pc-qbox'); if (qb) qb.addEventListener('toggle', function () { me.qOpen = qb.open; if (qb.open) X.typeset($('#pc-qbody')); });
+    $$('[data-pclv]').forEach(function (x) { x.onchange = function () { pcLevel(x.getAttribute('data-pclv')); }; });
+    var un = $('#pc-lvundo'); if (un) un.onclick = function () { pcLevel(me.undo.back, true); };
+    var plan = function (i, spec) {
+      call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); if (PC === me) { L.upnext = r.upnext; $('#pc-up').innerHTML = pcUpHtml(L); pcBindUp(plan); } })
+        .catch(function (e) { toast(X.errMsg(e), 3000); if (PC === me) { $('#pc-up').innerHTML = pcUpHtml(L); pcBindUp(plan); } });
+    };
+    pcBindUp(plan);
+    $('#pc-asg').onclick = function () { pwtAssignDlg(sid, L); };
+    var sk = $('#pc-skip'); if (sk) sk.onclick = function () {
+      dialog('Skip this question?', '<p>Use this when the key looks wrong. The question goes to your Asked list for a key check and is not scored. The student moves on at their next Check.</p>',
+             [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Skip — key problem', value: 1 }]).then(function (x) {
+        if (!x.v) return;
+        sk.disabled = true; sk.textContent = 'Skipping…';
+        call('pwtSkip', A.code, sid).then(function (r) { toast('Skipped · ' + (r.code || '') + ' is in your Asked list', 2500); stale(/^(home|prof\||cv\||asks)/); if (PC === me) pcLoad(); })
+          .catch(function (e) { toast(X.errMsg(e), 3000); sk.disabled = false; sk.textContent = 'Skip — key problem'; });
+      });
+    };
+    $('#pc-end').onclick = function () {
+      dialog('End this session?', '', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
+        if (!x.v) return;
+        call('pwtEnd', A.code, sid).then(function (r) {
+          stale(/^(home|prof\||cv\|)/);
+          if (r.submitted) { call('teacherResult', A.code, sid).then(function (res) { PC = null; X.renderResult(res); }).catch(function (e) { toast(X.errMsg(e)); pwtBack(); }); }
+          else { toast('Ended · no answers', 2500); pwtBack(); }
+        }).catch(function (e) { toast(X.errMsg(e), 3000); });
+      });
+    };
+  }
+  function pcBindUp(plan) {
+    $$('[data-upsk]').forEach(function (x) { x.onchange = function () { plan(+x.getAttribute('data-upsk'), { skill: x.value }); }; });
+    $$('[data-uplv]').forEach(function (x) { x.onchange = function () { plan(+x.getAttribute('data-uplv'), { level: x.value }); }; });
+    $$('[data-upsw]').forEach(function (x) { x.onclick = function () { plan(+x.getAttribute('data-upsw'), { swap: true }); }; });
+  }
+  /** the level boxes on Control = the go-over's (setItemLevel, Item_Overrides), saved at once with Undo */
+  function pcLevel(x, isUndo) {
+    var me = PC, q = me && me.d && me.d.questions && me.d.questions[0]; if (!q || !q.meta) return;
+    var m = q.meta, old = m.difficulty + m.level; if (old === x) { $('#pc-lv').innerHTML = pcLevelHtml(q); pcBind(); return; }
+    var put = function (v) { m.difficulty = v[0]; m.level = +v[1]; m.overridden = true; if (PC === me && $('#pc-lv')) { $('#pc-lv').innerHTML = pcLevelHtml(q); pcBind(); } };
+    me.undo = isUndo ? null : { qid: q.qid, back: old };
+    toast((isUndo ? 'Undone: ' : 'Saved: ') + old + ' → ' + x, 2600);
+    save({ fn: 'setItemLevel', args: [q.qid, x[0], +x[1], ''], label: 'Level of ' + (m.code || q.qid) + ' (' + old + ' → ' + x + ')',
+      apply: function () { put(x); }, undo: function () { if (me.undo && me.undo.qid === q.qid) me.undo = null; put(old); },
+      done: function () { stale(/^(cv\||go\||prof\||tree\||home)/); } });
+  }
+  function pwtAssignDlg(sid, L) {
     pwtSkills().then(function (sk) {
-      var G = X.goState && X.goState(), L = (G && G.o && G.o.live) || {}, mine = L.skills && L.skills[0] !== '*' ? L.skills : [];
+      var mine = L.skills && L.skills[0] !== '*' ? L.skills : [];
       var opts = sk.slice().sort(function (a, b) { return (mine.indexOf(b.skill) >= 0) - (mine.indexOf(a.skill) >= 0); });
       var html = '<label class="t-lab">Skill<select class="field" name="sk">' + opts.map(function (x) { return '<option value="' + esc(x.skill) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
         '<label class="t-lab">Level<select class="field" name="lv">' + ['E', 'M', 'H'].map(function (l) { return '<option value="' + l + '"' + (l === (L.level || 'M') ? ' selected' : '') + '>' + { E: 'Easy', M: 'Medium', H: 'Hard' }[l] + '</option>'; }).join('') + '</select></label>' +
@@ -603,11 +713,27 @@
         var spec = String(x.vals.code || '').trim() ? { code: String(x.vals.code).trim() } : { skill: x.vals.sk, level: x.vals.lv };
         call('pwtAssign', A.code, sid, spec).then(function (r) {
           toast('Next: ' + r.next, 2200);
-          var G2 = X.goState && X.goState(); if (G2 && G2.o && G2.o.live) { G2.o.live.next = r.next; X.goRefresh(); }
-          var w = $('#pw-wait'); if (w) pwtLiveOpen(sid, who);
+          if (PC && PC.sid === sid && PC.d) { PC.d.live.next = r.next; pcRender(PC.d); $('#pc-at').textContent = pwtStamp(PC.d.live); }
         }).catch(function (e) { toast(X.errMsg(e), 3500); });
       });
     });
+  }
+  /** #118 "Open Present" on another tab: …/satmath/#present=<token> → the app after the teacher signs in on that tab. */
+  function pwtDeep(dl) {
+    call('pwtByToken', A.code, dl.ts).then(function (r) {
+      if (!r.ok) { toast(r.msg || 'This session has ended.', 3500); return; }
+      PWT.from = 'home';
+      if (dl.go === 'control') pwtControlOpen(r.session_id, r.student); else pwtPresentOpen(r.session_id, r.student);
+    }).catch(function (e) { toast(X.errMsg(e), 3500); });
+  }
+  /** the two buttons wherever a session can be opened (profile, class screen) */
+  function pwtBtns(sid, who, idp) {
+    return '<button class="btn-blue" type="button" id="' + idp + '-pres" data-pres="' + esc(sid) + '" data-who="' + esc(who) + '">Present</button>' +
+      '<button class="btn-blue" type="button" id="' + idp + '-ctl" data-ctl="' + esc(sid) + '" data-who="' + esc(who) + '">Control</button>';
+  }
+  function pwtBtnsBind(root) {
+    $$('[data-pres]', root).forEach(function (b) { b.onclick = function () { pwtPresentOpen(b.getAttribute('data-pres'), b.getAttribute('data-who')); }; });
+    $$('[data-ctl]', root).forEach(function (b) { b.onclick = function () { pwtControlOpen(b.getAttribute('data-ctl'), b.getAttribute('data-who')); }; });
   }
 
   /* ================= Asked inbox ================= */
@@ -674,7 +800,7 @@
     {
       var s = r.student, t = r.totals, pct = function (a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; };
       var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(s.name) + '</h1><div class="muted">' + stuCode(s.code) + ' · ' + esc(s.classes || 'no class') + (s.active ? '' : ' · <b>off</b>') + '</div></div>' +
-        '<div class="t-actions">' + (r.pwt ? '<button class="btn-blue" type="button" id="t-p-pwt" data-live="' + esc(r.pwt.session_id) + '">Live: practising</button>' : '<button class="btn-blue" type="button" id="t-p-pwt">Practise with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
+        '<div class="t-actions">' + (r.pwt ? pwtBtns(r.pwt.session_id, s.name, 't-p') : '<button class="btn-blue" type="button" id="t-p-pwt">Practise with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
       h += '<div class="t-stats"><div><b>' + t.answers + '</b>answers</div><div><b>' + pct(t.first_try_right, t.answers) + '</b>first try</div><div><b>' + pct(t.best_right, t.answers) + '</b>best</div>' +
         '<div><b>' + t.tries + '</b>tries</div><div><b>' + t.time_min + '</b>minutes</div><div><b>' + r.review_open + '</b>in Review</div><div><b>' + r.asks_open + '</b>asked</div></div>';
       h += recBox(s.code, r.recommend);
@@ -690,7 +816,8 @@
       $('#t-back').onclick = showHome; bindRefresh();
       $('#t-p-go').onclick = function () { openClass('st:' + s.code, 'all'); };
       $('#t-p-asg').onclick = function () { openBuilder('st:' + s.code); };
-      $('#t-p-pwt').onclick = function () { var lv = this.getAttribute('data-live'); if (lv) pwtLiveOpen(lv, s.name); else pwtStartDlg([{ code: s.code, name: s.name }]); };
+      if ($('#t-p-pwt')) $('#t-p-pwt').onclick = function () { pwtStartDlg([{ code: s.code, name: s.name }]); };
+      pwtBtnsBind(body());                                              // #118 Present / Control
       $('#t-p-act').onclick = function () { setStudent(r, { active: !s.active }); };
       $('#t-p-ren').onclick = function () {
         dialog('Rename', '<label class="t-lab">Name<input class="field" name="name" maxlength="60" value="' + esc(s.name) + '"></label>',
@@ -1133,7 +1260,7 @@
     var brand = $('#t-brand'); if (brand) { brand.onclick = function () { showHome(); }; brand.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showHome(); } }; }   // #97 logo = home
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
   }
-  window.SMLT = { side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
+  window.SMLT = { deep: function (dl) { pwtDeep(dl); }, side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
   if (window.SMLX) init();
 })();
 </script>

@@ -60,12 +60,14 @@ function createStudent(code, name, classIds) {
 }
 function editStudent(code, sc, f) {
   requireTeacher_(code);
-  var st = findStudent_(sc); if (!st) throw new Error('FORM: Student not found.');
-  var u = {};
-  if (f && f.name !== undefined && String(f.name).trim()) u.name = String(f.name).trim().slice(0, 60);
-  if (f && f.active !== undefined) u.active = f.active ? 'Yes' : 'No';
-  updateRow_('Students', st._row, u);
-  return { ok: true };
+  return withLock_(function () {                                      // #118 under the lock too (the home sync writes Students)
+    var st = findStudent_(sc); if (!st) throw new Error('FORM: Student not found.');
+    var u = {};
+    if (f && f.name !== undefined && String(f.name).trim()) u.name = String(f.name).trim().slice(0, 60);
+    if (f && f.active !== undefined) u.active = f.active ? 'Yes' : 'No';
+    updateRow_('Students', st._row, u);
+    return { ok: true };
+  });
 }
 /** New or changed class: name + members. cls = {class_id?, name, student_codes: [], active?} */
 function saveClass(code, cls) {
@@ -616,10 +618,12 @@ function publishAssignment(code, a) {
 }
 function closeAssignment(code, aid, reopen) {
   requireTeacher_(code);
-  var r = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id) === String(aid); })[0];
-  if (!r) throw new Error('FORM: Assignment not found.');
-  updateRow_('Assignments', r._row, { status: reopen ? 'published' : 'closed' });
-  return { ok: true };
+  return withLock_(function () {                                      // #118 under the lock
+    var r = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id) === String(aid); })[0];
+    if (!r) throw new Error('FORM: Assignment not found.');
+    updateRow_('Assignments', r._row, { status: reopen ? 'published' : 'closed' });
+    return { ok: true };
+  });
 }
 
 /** #71 one-time (and safe to repeat): Asks tagged with a mistake BEFORE #68 B still open → resolved (resolved_by
@@ -688,19 +692,23 @@ function editAssignment(code, aid, f) {
 /** Cancel: hidden for the students at once (home card, start); its sets and history stay. undo → published again. */
 function cancelAssignment(code, aid, undo) {
   requireTeacher_(code);
-  var a = asgRow_(aid);
-  updateRow_('Assignments', a._row, { status: undo ? 'published' : 'cancelled' });
-  return { ok: true };
+  return withLock_(function () {                                      // #118 under the lock
+    var a = asgRow_(aid);
+    updateRow_('Assignments', a._row, { status: undo ? 'published' : 'cancelled' });
+    return { ok: true };
+  });
 }
 /** Delete: only while nobody has started it (the row stays in the Sheet, status "deleted", shown nowhere). */
 function deleteAssignment(code, aid, undo) {
   requireTeacher_(code);
-  var r = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id) === String(aid); })[0];
-  if (!r) throw new Error('FORM: Assignment not found.');
-  if (undo) { updateRow_('Assignments', r._row, { status: 'published' }); return { ok: true }; }
-  if (asgSets_(aid).length) throw new Error('FORM: Someone has started it: cancel it instead.');
-  updateRow_('Assignments', r._row, { status: 'deleted' });
-  return { ok: true };
+  return withLock_(function () {                                      // #118 under the lock
+    var r = readTable_('Assignments').rows.filter(function (x) { return String(x.assignment_id) === String(aid); })[0];
+    if (!r) throw new Error('FORM: Assignment not found.');
+    if (undo) { updateRow_('Assignments', r._row, { status: 'published' }); return { ok: true }; }
+    if (asgSets_(aid).length) throw new Error('FORM: Someone has started it: cancel it instead.');
+    updateRow_('Assignments', r._row, { status: 'deleted' });
+    return { ok: true };
+  });
 }
 
 /* ---------------- student side ---------------- */
