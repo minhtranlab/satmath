@@ -46,7 +46,7 @@ const chartOf = (page, root) => page.$eval(root + ' #ms-prog .ms-chart', svg => 
       check(c.grid === 3 && /0%\|.*50%.*\|100%/.test(c.labels) && /This week/.test(c.labels) && /3 wk ago/.test(c.labels) && c.m.tips.every(t => /^Medium: \d+% \(\d+\)$/.test(t)), dev + ': grid 0 / 50 / 100 %, week labels, tooltips "Medium: 50% (4)"');
       const tw = await page.$eval('#ms-main #ms-prog .ms-chart', svg => ['e', 'm', 'h'].map(L => { const cs = svg.querySelectorAll('circle.' + L); const c = cs[cs.length - 1]; return [+c.getAttribute('cx'), +c.getAttribute('cy')]; }));
       check(tw[1][1] === tw[2][1] && Math.abs(tw[1][0] - tw[2][0]) >= 12 && Math.max(tw[0][0], tw[1][0], tw[2][0]) <= 333, dev + ': this week Medium and Hard are both 75 % → side by side, both visible (x ' + tw[1][0] + ' / ' + tw[2][0] + ')');
-      check(!!(await page.$('#ms-prog .ms-legend')) && /▲/.test(await page.$eval('#ms-prog', e => e.innerText)), dev + ': legend + "▲ level up" kept');
+      check(!!(await page.$('#ms-prog .ms-legend')) && /▲/.test(await page.$eval('#ms-main', e => e.querySelector('#ms-gains').innerText + e.querySelector('#ms-prog').innerText)), dev + ': legend kept; this week\'s "▲ level up" in the gains under the chart (#121)');
       if (dev === 'phone') check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: no sideways scroll');
       await page.$eval('#ms-prog', e => e.scrollIntoView({ block: 'center' })); await sleep(200);
       await page.locator('#ms-prog').screenshot({ path: path.join(H.SHOTS, 'progress120_' + dev + '.png') });
@@ -55,11 +55,11 @@ const chartOf = (page, root) => page.$eval(root + ' #ms-prog .ms-chart', svg => 
     // the teacher's view of the student = the same render
     const t = (await E.newPage('desktop1280')).page;
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="' + SC + '"]'); await t.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await t.waitForSelector('#t-my #ms-prog .ms-chart');
-    const tc = await chartOf(t, '#t-my');
+    await t.waitForSelector('#t-mytop #ms-prog .ms-chart');
+    const tc = await chartOf(t, '#t-mytop');
     check(tc.m.lines === 1 && tc.m.pts === 3 && tc.r >= 6 && tc.sw === '1.5px' && tc.ring === 'rgb(255, 255, 255)', 'teacher: the student\'s page shows the same chart (Medium one line through 3, big dots, thin lines)');
-    await t.$eval('#t-my #ms-prog', e => e.scrollIntoView({ block: 'center' })); await sleep(200);
-    await t.locator('#t-my #ms-prog').screenshot({ path: path.join(H.SHOTS, 'progress120_teacher.png') });
+    await t.$eval('#t-mytop #ms-prog', e => e.scrollIntoView({ block: 'center' })); await sleep(200);
+    await t.locator('#t-mytop #ms-prog').screenshot({ path: path.join(H.SHOTS, 'progress120_teacher.png') });
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close();
