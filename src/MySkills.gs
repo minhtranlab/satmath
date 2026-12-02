@@ -108,6 +108,8 @@ function mySkillsOf_(codeN, asTeacher) {
   var plLv = {}, plDay = '';                                         // the latest Placement: domain levels + the day it finished
   try { plLv = plLatestLevels_(codeN) || {}; var ph = plHistory_(codeN); if (ph.length) plDay = toMs_(ph[0].finished_at) ? msDayStr_(toMs_(ph[0].finished_at)) : today; } catch (e) { plLv = {}; }
   var W = { 7: msDayStr_(now - 7 * 86400000), 30: msDayStr_(now - 30 * 86400000) };
+  // #122 (Minh): Placement answers stay in the levels / Skill map, but NOT in the My progress weeks or the "This week's gains" box
+  var isPl = function (a) { var st0 = sets[a.set_id]; return !!st0 && String(st0.kind) === 'placement'; };
   var gains = { 7: { total: 0 }, 30: { total: 0 } };
   skills.forEach(function (o) {
     var row = lvRow[o.k], dom = String(o.k).charAt(0);
@@ -127,6 +129,12 @@ function mySkillsOf_(codeN, asTeacher) {
       var lt = row && /^[EMH]$/.test(String(row.level)) ? msLevelAt_(hist, lvNow, D) : (plDay && plDay <= D ? (plLv[dom] || '') : '');
       var was = msPos_(xs, lt).steps, g = Math.max(0, o.steps - was);
       o.gain[w] = { was: was, g: g }; gains[w].total += g;
+      if (w === 7) {                                                 // #122 the gains box: the same, without Placement (its answers, or a level it set this week)
+        var last = hist.length ? hist[hist.length - 1] : null;
+        var plSet = row && /^[EMH]$/.test(String(row.level)) ? !!(last && /^placement/.test(last.h || '') && last.date > D) : !!(plDay && plDay > D);
+        var nowB = msPos_(o.xs.filter(function (a) { return !isPl(a); }), plSet ? lt : lvNow).steps, wasB = msPos_(xs.filter(function (a) { return !isPl(a); }), lt).steps;
+        o.gw = Math.max(0, nowB - wasB);
+      }
     });
     o.subs.forEach(function (s) { s.pct = s.n ? Math.round(100 * s.r / s.n) : null; s.live = live[s.ss] || 0; });
     if (asTeacher) {                                                 // teacher: the sets with answers in this skill / sub-skill
@@ -172,7 +180,7 @@ function mySkillsOf_(codeN, asTeacher) {
 
   // My progress: 4 weeks × Easy / Medium / Hard
   var weeks = [3, 2, 1, 0].map(function (w) {
-    var xs = ans.filter(function (a) { return a.age >= 7 * w && a.age < 7 * w + 7; }), o = { n: xs.length };
+    var xs = ans.filter(function (a) { return a.age >= 7 * w && a.age < 7 * w + 7 && !isPl(a); }), o = { n: xs.length };   // #122 no Placement
     MS_LV_.forEach(function (d) {
       var x = xs.filter(function (a) { return a.dif === d; });
       o[d] = x.length >= MS_.WEEK_MIN ? Math.round(100 * x.filter(function (a) { return a.ok; }).length / x.length) : null;
@@ -195,7 +203,7 @@ function mySkillsOf_(codeN, asTeacher) {
     domains: doms,
     skills: skills.map(function (o) {
       var x = { k: o.k, d: o.d, name: o.name, n: o.n, pct: o.pct, level: o.level, steps: o.steps, src: o.src, fd: o.fd, f_pct: o.f_pct,
-                by: o.by, gain: o.gain,
+                by: o.by, gain: o.gain, gw: o.gw || 0,
                 subs: o.subs.map(function (s) { var y = { ss: s.ss, name: s.name, n: s.n, pct: s.pct, live: s.live }; if (asTeacher) y.sets = s.sets; return y; }) };
       if (asTeacher) x.sets = o.sets;
       return x;

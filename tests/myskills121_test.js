@@ -70,6 +70,19 @@ const shot = (p, sel, name) => p.locator(sel).first().screenshot({ path: path.jo
       check((await p.$$('#scr-mist .mm-q')).length === nSee && /Concept Gap/.test(await p.$eval('#mi-main h1', e => e.textContent)), dev + ': "See these questions (' + nSee + ') →" → the list of them');
       check(errs === 0, dev + ': no page errors');
     }
+    // #122 Placement answers: not in the My progress weeks, not in the gains box (they still set levels / the map)
+    { G().fresh(); const SP = G().call('createStudent', [T, 'Placement Kid (test)', []]).student_code;
+      const plRows = (d, k) => { const sid = 'S-PL-' + SP + '-' + d; G().ctx.appendObjects_('Sets', [{ set_id: sid, student_code: SP, kind: 'placement', status: 'submitted', n: k, created_at: iso(d), submitted_at: iso(d) }]);
+        return rows(SP, 'H.B', 'H.B.1', 'E', d, Array(k).fill(1)).map(r => Object.assign(r, { set_id: sid })); };
+      G().ctx.appendObjects_('Responses', [].concat(plRows(16, 6), plRows(2, 6)));
+      G().fresh(); const d1 = G().call('mySkills', [SP]);
+      check(d1.weeks.every(w => w.E === null && w.n === 0), '#122 a student with only Placement answers: no weekly points (' + d1.weeks.map(w => w.n).join('/') + ')');
+      check(d1.skills.every(k => !k.gw) && d1.skills.some(k => k.steps > 0), '#122 … no gains in the box, but the Placement answers still give Skill map blocks');
+      G().ctx.appendObjects_('Responses', rows(SP, 'H.B', 'H.B.1', 'E', 1, [1, 1, 1, 0]));
+      G().fresh(); const d2 = G().call('mySkills', [SP]);
+      check(d2.weeks[3].E === 75 && d2.weeks[3].En === 4 && d2.weeks[1].E === null, '#122 practice this week → only those 4 answers in the chart (75 %), not the Placement ones');
+      const p = (await E.newPage('phone')).page; await H.login(p, E.url, SP); await p.waitForSelector('#btn-myskills'); await p.click('#btn-myskills'); await p.waitForSelector('#scr-skills.on #ms-prog');
+      check((await p.$$('#ms-prog .ms-chart circle')).length === 1, '#122 the chart shows 1 dot (this week\'s practice), none for the Placement weeks'); }
     // home without Focus now (no skill below 80 % with 5 answers): the box is not there
     G().fresh(); const S2 = G().call('createStudent', [T, 'New Kid (test)', []]).student_code;
     { const p = (await E.newPage('phone')).page; await H.login(p, E.url, S2); await p.waitForSelector('#btn-myskills'); check(!(await p.$('#home-focus')), 'no Focus now when empty'); }
@@ -81,13 +94,14 @@ const shot = (p, sel, name) => p.locator(sel).first().screenshot({ path: path.jo
       const lay = await t.evaluate(() => {
         const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, P = r('#t-mytop #ms-prog'), M = r('#t-mytop #ms-mist');
         const all = [...document.querySelectorAll('#t-body *')], ix = s => all.indexOf(document.querySelector(s));
-        return { pTop: P.top, mTop: M.top, pL: P.left, mL: M.left, dots: document.querySelectorAll('#t-mytop .ms-chart circle').length, focus: !!document.querySelector('#t-body #ms-focus, #t-body #ms-gains'),
+        return { pTop: P.top, mTop: M.top, pL: P.left, mL: M.left, dots: document.querySelectorAll('#t-mytop .ms-chart circle').length, focus: !!document.querySelector('#t-body #ms-focus'), gains: (() => { const g = document.querySelector('#t-mytop #ms-gains'); return g ? { top: g.getBoundingClientRect().top, txt: g.innerText } : null; })(), rowBottom: Math.max(P.bottom, M.bottom),
           order: [ix('.t-stats'), ix('#t-mytop'), ix('#t-rec'), ix('#t-my'), all.indexOf([...document.querySelectorAll('#t-body h2.t-h2')].pop())], last: (() => { const kids = [...document.querySelector('#t-body').children]; return kids.slice(-2).map(e => e.id || e.className).join(); })() };
       });
       if (dev === 'desktop1280') check(Math.abs(lay.pTop - lay.mTop) < 2 && lay.mL > lay.pL + 100, dev + ': My progress + the pie side by side at the top');
       else check(lay.mTop > lay.pTop + 100 && Math.abs(lay.mL - lay.pL) < 2, dev + ': stacked on a phone');
       check(lay.dots > 0, dev + ': the progress chart draws on the teacher page (' + lay.dots + ' dots)');
-      check(!lay.focus, dev + ': no Focus now (and no gains box) on the teacher page');
+      check(!lay.focus, dev + ': no Focus now on the teacher page');
+      check(lay.gains && lay.gains.top >= lay.rowBottom - 1 && /This week's gains/.test(lay.gains.txt) && /\+\d+ blocks?/.test(lay.gains.txt), dev + ': #122 "This week\'s gains" on the teacher page, right under the progress | pie row');
       check(lay.order.every((x, i) => x > 0 && (!i || x > lay.order[i - 1])), dev + ': order: stats → progress + pie → Recommended → Why + skills → sets (last: ' + lay.last + ')');
       check(!!(await t.$('#t-my #ms-why')) && !!(await t.$('#t-my #ms-map')) && !!(await t.$('#t-p-go')) && !!(await t.$('#t-p-pwt')) && !!(await t.$('#t-p-ren')) && !!(await t.$('#t-p-asg')), dev + ': kept: Why I miss, the skills, What to go over, Practise with teacher, Rename, New assignment');
       await t.click('#t-mytop .mm-lr[data-mm="0"]'); await t.waitForSelector('#t-mytop #mm-pan');

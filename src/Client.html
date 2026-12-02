@@ -532,13 +532,13 @@
         [0, 50, 100].map(function (g) { return '<line x1="24" x2="330" y1="' + Y(g) + '" y2="' + Y(g) + '" class="gl"/><text x="0" y="' + (Y(g) + 4) + '" class="ax">' + g + '%</text>'; }).join('') +
         lines + dots + d.weeks.map(function (w, i) { return '<text x="' + X(i) + '" y="134" text-anchor="' + (i === 3 ? 'end' : 'middle') + '" class="ax">' + (i === 3 ? 'This week' : (3 - i) + ' wk ago') + '</text>'; }).join('') + '</svg>';
     } else ph += '<p class="ms-empty">No weekly points yet</p>';
-    var upsP = T ? d.ups : d.ups.filter(function (u) { return u.age > 6; });   // #121 this week's level-ups are in "This week's gains" (student)
+    var upsP = d.ups.filter(function (u) { return u.age > 6; });   // #121 this week's level-ups are in "This week's gains" (student)
     if (upsP.length) ph += '<div class="ms-plist">' + upsP.map(function (u) { return '<span class="ms-up">▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + ' <em>' + esc(u.when) + '</em></span>'; }).join('') + '</div>';
     if (d.review_open && !T) ph += '<button type="button" class="hz-link ms-rev" data-ms-rev="1">' + d.review_open + ' in Review →</button>';
     var prog = '<section class="ms-card' + (part === 'top' ? '' : ' ms-wide') + '" id="ms-prog">' + ph + '</section>';
     // #121 This week's gains: blocks gained vs 7 days ago + this week's level-ups (to motivate)
-    var gl = d.skills.filter(function (k) { return k.gain && k.gain[7] && k.gain[7].g > 0; }).sort(function (x, y) { return y.gain[7].g - x.gain[7].g; }).map(function (k) {
-      return '<li><span class="ms-gname">' + esc(k.name) + '</span><b class="ms-gplus">+' + k.gain[7].g + (k.gain[7].g === 1 ? ' block' : ' blocks') + '</b></li>';
+    var gl = d.skills.filter(function (k) { return k.gw > 0; }).sort(function (x, y) { return y.gw - x.gw; }).map(function (k) {   // #122 gw = without Placement
+      return '<li><span class="ms-gname">' + esc(k.name) + '</span><b class="ms-gplus">+' + k.gw + (k.gw === 1 ? ' block' : ' blocks') + '</b></li>';
     }).concat(d.ups.filter(function (u) { return u.age <= 6; }).map(function (u) {
       return '<li class="ms-gup"><span>▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + '</span><em>' + esc(u.when) + '</em></li>';
     }));
@@ -572,7 +572,7 @@
       }).join('');
     });
     var mapS = '<section class="ms-card ms-wide" id="ms-map">' + map + '</div></section>';
-    if (part === 'top') return '<div class="ms-grid ms-top2">' + prog + mist + '</div>';
+    if (part === 'top') return '<div class="ms-grid ms-top2">' + prog + mist + gains + '</div>';   // #122 the teacher sees the gains too
     if (part === 'rest') return '<div class="ms-grid">' + why.replace('class="ms-card"', 'class="ms-card ms-wide"') + mapS + '</div>';
     return '<div class="ms-grid">' + prog + (T ? '' : gains) + why + mist + mapS + '</div>';
   }
