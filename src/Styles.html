@@ -1071,8 +1071,9 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 /* progress chart */
 .ms-chart { width: 100%; max-width: 440px; height: auto; display: block; }
 .ms-chart .gl { stroke: var(--hz-line2); }
-.ms-chart polyline { fill: none; stroke-width: 3; }
+.ms-chart polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }   /* #120 thin lines (1.5 px on any width) */
 .ms-chart polyline.e { stroke: var(--lv-e); } .ms-chart polyline.m { stroke: var(--lv-m); } .ms-chart polyline.h { stroke: var(--lv-h); }
+.ms-chart circle { stroke: #fff; stroke-width: 2; }   /* #120 big dots with a white ring: dots on top of each other stay visible */
 .ms-chart circle.e { fill: var(--lv-e); } .ms-chart circle.m { fill: var(--lv-m); } .ms-chart circle.h { fill: var(--lv-h); }
 .ms-chart text { font: 600 11px var(--hz-sans); fill: var(--hz-faint); }
 .ms-plist { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }

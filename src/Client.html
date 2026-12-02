@@ -555,11 +555,14 @@
     var ph = '<h2 class="ms-h2">My progress</h2>', any = d.weeks.some(function (w) { return w.E !== null || w.M !== null || w.H !== null; });
     if (any) {
       var X = function (i) { return i === 3 ? 330 : 60 + i * 90; }, Y = function (p) { return 112 - p; }, lines = '', dots = '';
-      ['E', 'M', 'H'].forEach(function (L) {
+      // #120 dots that would sit on top of each other in a week (values < 9 % apart) move a little sideways
+      var near = d.weeks.map(function (w) { var v = ['E', 'M', 'H'].filter(function (L) { return w[L] !== null; }); return v.some(function (a) { return v.some(function (b) { return a !== b && Math.abs(w[a] - w[b]) < 9; }); }); });
+      var DX = { E: -12, M: 0, H: 12 }, XL = function (i, L) { return near[i] ? X(i) + DX[L] - (i === 3 ? 12 : 0) : X(i); };   // the last week stays inside the right edge
+      ['E', 'M', 'H'].forEach(function (L) {                          // #120 one line per level across the weeks that have a point (an empty week is skipped, not a break)
         var seg = [];
         d.weeks.forEach(function (w, i) {
-          if (w[L] === null) { if (seg.length > 1) lines += '<polyline class="' + L.toLowerCase() + '" points="' + seg.join(' ') + '"/>'; seg = []; return; }
-          seg.push(X(i) + ',' + Y(w[L])); dots += '<circle class="' + L.toLowerCase() + '" cx="' + X(i) + '" cy="' + Y(w[L]) + '" r="4"><title>' + MS_LV[L] + ': ' + w[L] + '% (' + w[L + 'n'] + ')</title></circle>';
+          if (w[L] === null) return;
+          seg.push(XL(i, L) + ',' + Y(w[L])); dots += '<circle class="' + L.toLowerCase() + '" cx="' + XL(i, L) + '" cy="' + Y(w[L]) + '" r="6.5"><title>' + MS_LV[L] + ': ' + w[L] + '% (' + w[L + 'n'] + ')</title></circle>';
         });
         if (seg.length > 1) lines += '<polyline class="' + L.toLowerCase() + '" points="' + seg.join(' ') + '"/>';
       });
