@@ -2097,8 +2097,9 @@
       PWT_TY.t = 0; if (!VW || !VW.pwt) return;
       var q = curQ(); if (!q) return;
       var inp = $('.spr-in', qBox(q.qid)), v = q.type === 'spr' && inp ? inp.value.trim() : (pst().ans[q.qid] || '');
-      if (v === PWT_TY.last) return; PWT_TY.last = v;
-      call('pwtTyping', A.code, VW.pwtSid, q.qid, v).catch(function () {});
+      var x = q.type === 'spr' ? '' : (pst().elim[q.qid] || []).filter(function (L) { return (q.tried || []).indexOf(L) < 0; }).sort().join('');   // #125 the student's own cross-outs, for Present
+      if (v + '|' + x === PWT_TY.last) return; PWT_TY.last = v + '|' + x;
+      call('pwtTyping', A.code, VW.pwtSid, q.qid, v, x).catch(function () {});
     }, 1000);
   }
   document.addEventListener('click', function (e) { if (VW && VW.pwt && e.target.closest && e.target.closest('#qwrap')) pwtTypingSoon(); }, true);
@@ -2118,7 +2119,7 @@
     if (r.best) VW.best = r.best;
     q.status = r.status; q.tried = r.tried || q.tried; q.n_tries = r.n_tries || q.n_tries + 1; q.tries_left = r.tries_left;
     if (VW.pwt) q.can_next = !!r.correct;
-    ps.elim[q.qid] = (q.tried || []).slice();
+    ps.elim[q.qid] = VW.pwt ? (q.tried || []).concat((ps.elim[q.qid] || []).filter(function (L) { return (q.tried || []).indexOf(L) < 0; })) : (q.tried || []).slice();   // #125 the student's own cross-outs stay in a session
     if (r.correct) { VW.msg[q.qid] = '<span class="rv-st right">' + (r.status === 'right' ? '✓ Right' : '✓ Fixed') + '</span>'; q.answer = ans; }
     else if (r.status === 'locked') { VW.msg[q.qid] = ''; q.answer = ans; ps.ans[q.qid] = ans; }
     else { VW.msg[q.qid] = '<span class="rv-st wrong">✗ Not yet' + (q.type !== 'spr' && !VW.pwt ? ' — ' + r.tries_left + (r.tries_left === 1 ? ' try left' : ' tries left') : '') + '</span>';
@@ -2337,6 +2338,8 @@
       row.classList.toggle('tried', !!tr && !tr.ok);
       ch.classList.toggle('pv-right', !!tr && tr.ok);
       ch.classList.toggle('sel', (!!tr && tr.ok) || (!tr && now.toUpperCase() === Lt));
+      var ox = !tr && String((L && L.out) || '').indexOf(Lt) >= 0;              // #125 the student's own cross-outs
+      row.classList.toggle('out', ox); ch.classList.toggle('out', ox);
     });
     var sp = $('.spr-in', box);
     if (sp) {

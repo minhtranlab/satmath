@@ -119,7 +119,7 @@ console.log('[server]');
     const cells = await page.$$('#result-body .rgrid .rcell'); await cells[0].click(); await page.waitForSelector('#view-bar span'); await waitMath(page);
     await refOk('review viewer'); await shot(page, 'fix47_ref_viewer'); await refClose();
     await page.click('#btn-view-back'); await page.waitForSelector('#score-first');
-    if (await page.$('#btn-fix')) { await page.click('#btn-fix'); await page.waitForSelector('#btn-check'); await refOk('Fix'); await refClose(); await page.click('#btn-view-back'); await page.waitForSelector('#score-first'); }
+    if (await page.$('#btn-fix')) { await page.click('#btn-fix'); await page.waitForSelector('#btn-check'); check(await page.evaluate(() => [...document.querySelectorAll('#qwrap .q-elim')].every(e => getComputedStyle(e).display === 'none')), '#125 normal Fix: no ABC (unchanged)'); await refOk('Fix'); await refClose(); await page.click('#btn-view-back'); await page.waitForSelector('#score-first'); }
     await page.click('#res-home'); await page.waitForSelector('#review-card');
     await page.waitForSelector('#wq-dot.ok', { timeout: 15000 }).catch(() => {}); await sleep(500);
     if (await page.$('#btn-review')) { await page.click('#btn-review'); await begin(); await refOk('Review set'); await refClose();

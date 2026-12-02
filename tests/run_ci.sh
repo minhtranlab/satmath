@@ -50,5 +50,6 @@ run node pwt117_test.js      # #117 Live race fix: Refresh never writes (the #11
 run node pwt118_test.js      # #118 Present (shared screen: no key before Show answer, the student's view, ink kept on a same-question Refresh) + Control (phone: status, key, Up next, level boxes, Skip, End, Open Present after sign-in), each Refresh on its own and read-only; LOW teacher writes under the lock
 run node progress120_test.js  # #120 My progress: one thin line per level across an empty week, big dots with a white ring (side by side when equal), grid / labels / tooltips kept, same chart on the teacher's student page
 run node myskills121_test.js  # #121 home Focus now (+ Practise 5); My skills order progress → gains → why → mistakes pie (panel, See these questions) → map; teacher page progress + pie side by side, no Focus now, sets last; phone no sideways scroll
+run node pwt125_test.js      # #125 Practise with teacher: the student's ABC cross-out on every try (own cross-outs kept, tried marked), Present shows them without ABC; normal Fix unchanged (fix47)
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

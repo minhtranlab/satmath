@@ -1194,5 +1194,9 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 .ms-top2 { margin: 8px 0 18px; } .ms-top2 .ms-card { margin-top: 0; }
 .ms-wide .ms-chart { max-width: 640px; }
 @media (max-width: 560px) { .hm-fh { flex-basis: 100%; padding-top: 0; } }
+/* #125 Practise with teacher: the student keeps the ABC cross-out on every try (the session view is a Fix view: .ro + .fixing hide it) */
+#scr-test.pwt.fixing .q:not(.fix-done) .q-elim { display: inline-block !important; }
+#scr-test.pwt.fixing .q.elim-mode:not(.fix-done) .ch-row:not(.out) .strike { display: block !important; }
+#scr-test.pwt.fixing .q.elim-mode:not(.fix-done) .ch-row.out:not(.tried) .undo { display: block !important; }
 </style>
 

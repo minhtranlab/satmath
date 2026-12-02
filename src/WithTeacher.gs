@@ -260,9 +260,10 @@ function pwtNext(code, sid, onQid) {
 }
 
 /** Student: what is chosen / typed now — the script cache only (never the Sheet), read by the teacher's Refresh. */
-function pwtTyping(code, sid, qid, value) {
+function pwtTyping(code, sid, qid, value, out) {
   var st = requireStudent_(code);
-  try { CacheService.getScriptCache().put('pwt_typing_' + String(sid), JSON.stringify({ code: normCode_(st.student_code), qid: String(qid || ''), v: String(value || '').slice(0, 12), at: Date.now() }), 21600); } catch (e) {}
+  try { CacheService.getScriptCache().put('pwt_typing_' + String(sid), JSON.stringify({ code: normCode_(st.student_code), qid: String(qid || ''), v: String(value || '').slice(0, 12),
+    x: String(out || '').toUpperCase().replace(/[^A-D]/g, '').slice(0, 4), at: Date.now() }), 21600); } catch (e) {}   // #125 x = the student's own cross-outs
   return { ok: true };
 }
 
@@ -304,7 +305,7 @@ function pwtLive(code, sid, mode) {
   info.skipped = respAllOf_(sid).some(function (x) { return String(x.qid) === qid && keySkip_(x); });
   info.state = info.skipped ? 'skipped' : !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : isYes_(r.locked) || String(r.locked) === '1' ? 'locked' : 'wrong';
   var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
-  try { var ty = cache && JSON.parse(cache.get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
+  try { var ty = cache && JSON.parse(cache.get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.out = ty.x || ''; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
   if (present) {                                                     // #118 the shared screen: no key, no level, no code
     d.keys = {}; d.questions[0].meta = null; d.questions[0].code = '';
   } else {
