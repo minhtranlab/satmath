@@ -102,6 +102,7 @@ function pwtPlanView_(plan) {
 function keySkip_(r) { return /(^|,)KEY_SKIP(,|$)/.test(String(r && r.flags || '')); }
 function respAllOf_(setId) { return readTable_('Responses').rows.filter(function (r) { return String(r.set_id) === String(setId); }); }
 
+var _pwtTm = null;                                                         // #123 server timings of one pwtNext (ms), for the report
 /** Serve the current question (pick one when none is open). Returns {t, s, qid} or {ended}. */
 function pwtCurrent_(t, s, forceNext) {
   var cur = clean_(t.current_qid);
@@ -109,15 +110,19 @@ function pwtCurrent_(t, s, forceNext) {
   var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
   var nx = clean_(t.next_qid), p = null, assigned = false, plan = pwtPlanOf_(t);
   if (nx && !used[nx] && libQuestions_([nx]).length) { p = { qid: nx }; assigned = true; }   // "Assign next" first
+  var Tp = Date.now();
   if (!p) { plan = pwtPlanFill_(t, s, plan); if (plan.length) p = plan.shift(); }
   if (!p) p = pwtPick_(t, s);
   if (!p) return '';
-  var qs = setQids_(s); if (qs.indexOf(p.qid) < 0) qs.push(p.qid);
+  if (_pwtTm) _pwtTm.plan = Date.now() - Tp;
+  var Tw = Date.now(), qs = setQids_(s); if (qs.indexOf(p.qid) < 0) qs.push(p.qid);
   updateRow_('Sets', s._row, { qids: qs.join(','), n: qs.length, last_saved_at: nowIso_() }); s.qids = qs.join(','); s.n = qs.length; delete _setQ[String(s.set_id)];
   var f = { current_qid: txt_(p.qid), revealed_qid: '' }; if (assigned) f.next_qid = '';
   updateRow_('Teacher_Sessions', t._row, f); t.current_qid = p.qid; t.revealed_qid = ''; if (assigned) t.next_qid = '';
   try { CacheService.getScriptCache().put('pwt_qat_' + String(t.session_id), JSON.stringify({ qid: p.qid, at: Date.now() }), 21600); } catch (e) {}   // #118 Control: time on this question
-  pwtPlanSave_(t, pwtPlanFill_(t, s, plan.filter(function (x) { return x.qid !== p.qid; })));
+  if (_pwtTm) _pwtTm.write = Date.now() - Tw;
+  var Tr = Date.now(); pwtPlanSave_(t, pwtPlanFill_(t, s, plan.filter(function (x) { return x.qid !== p.qid; })));
+  if (_pwtTm) _pwtTm.replan = Date.now() - Tr;                               // Up next topped up to 3 again (+ its write)
   return p.qid;
 }
 
@@ -211,9 +216,9 @@ function pwtCheck(code, sid, qid, answer, timeSec) {
         time_answer_sec: round_(secs, 1), pace_ratio: round_(tp.ratio, 2), away_n: '', away_sec: '', calc_used: false, ref_used: false, profile: tp.profile,
         flags: flags.join(','), submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '' }]);
       appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: 1, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
-      pwtLevelStep_(t, s);
+      var lvc = pwtLevelStep_(t, s);   // #123 level changed → the page peeks again
       var rows1 = responsesOf_(sid);
-      return { ok: true, qid: qid, correct: corr, first: true, status: corr ? 'right' : 'open', n_tries: 1, can_next: corr,
+      return { ok: true, qid: qid, correct: corr, first: true, level_changed: !!lvc, status: corr ? 'right' : 'open', n_tries: 1, can_next: corr,
                tries_left: null, tried: !corr && mcq ? [a] : [],
                best: { right: rows1.filter(function (z) { return Number(z.best_correct) === 1; }).length, n: rows1.length } };
     }
@@ -244,19 +249,57 @@ function pwtLevelStep_(t, s) {
 }
 
 /** Student: the next question (after a try on this one). */
-function pwtNext(code, sid, onQid) {
-  var lock = scriptLock_(); lock.waitLock(20000);
+/** #123 Student: Next. wantQid = the question the page already shows from pwtPeek (prefetch): when the server picks the same
+ *  one, the answer is slim (no content again) — only the ENCODED key of the now open question (#43) + the counts; when the
+ *  teacher changed the next question (Assign next / Up next edit / Swap) the server's question comes in full and wins.
+ *  t.* = server timings in ms for the report (lock wait, read, pick + writes, payload). */
+function pwtNext(code, sid, onQid, wantQid) {
+  var T0 = Date.now(), lock = scriptLock_(); lock.waitLock(20000);
+  var tm = { lock: Date.now() - T0 };
   try {
-    var x = pwtStudent_(code, sid), t = x.t, s = x.s;
+    var x = pwtStudent_(code, sid), t = x.t, s = x.s; tm.read = Date.now() - T0 - tm.lock;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     var cur = clean_(t.current_qid);
     if (onQid && cur && String(onQid) !== cur) return pwtStaleView_(t, s);   // #117 the page was on another question: show the current one
     var rc = cur ? respAllOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
     if (cur && !(rc && (Number(rc.best_correct) === 1 || keySkip_(rc)))) return { ok: false, msg: 'Get this one right first.' };   // #114 only the student's own right answer (or the teacher's skip)
-    var qid = pwtCurrent_(t, s, true);
+    _pwtTm = tm; var T1 = Date.now(), qid = pwtCurrent_(t, s, true); tm.pick = Date.now() - T1;
     if (!qid) { updateRow_('Teacher_Sessions', t._row, { current_qid: '' }); return { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' }; }
-    return pwtPayload_(t, s, qid);
-  } finally { lock.releaseLock(); }
+    var T2 = Date.now(), d;
+    if (wantQid && String(wantQid) === qid) d = pwtNextSame_(t, s, qid);     // #123 the prefetched question is the right one: key + counts only
+    if (!d) d = pwtPayload_(t, s, qid);
+    tm.payload = Date.now() - T2; d.t = tm; d.t.total = Date.now() - T0;
+    return d;
+  } finally { _pwtTm = null; lock.releaseLock(); }
+}
+/** #123 The slim Next answer when the page already shows the question (prefetched): no content again, no full payload build
+ *  (one library question, not the whole session) — the ENCODED key of the now open question (#43) + the session counts. */
+function pwtNextSame_(t, s, qid) {
+  var q = libQuestions_([qid])[0]; if (!q) return null;
+  var rows = responsesOf_(s.set_id), no = setQids_(s).indexOf(qid) + 1;
+  if (rows.some(function (x) { return String(x.qid) === qid; })) return null;   // already answered (should not happen): the full path
+  var right1 = rows.filter(function (x) { return Number(x.try1_correct) === 1; }).length;
+  return { ok: true, same: true, session_id: String(s.set_id),
+           fk: { qid: qid, k: encKey_(keyList_(q), String(s.set_id) + '|' + qid), max: mcqMax_(), letters: choiceLetters_(q) },
+           best: { right: rows.filter(function (x) { return Number(x.best_correct) === 1; }).length, n: Math.max(rows.length, 1) },
+           pwt: { n: no, answered: rows.length, right: right1, scope: pwtScopeName_(t) },
+           q: { qid: qid, label: 'Q' + no, no: no, display_no: no, status: 'open', n_tries: 0, tried: [], can_next: false } };
+}
+/** #123 Student, while working on the open question: the planned NEXT question (Assign next, else Up next #1), CONTENT ONLY —
+ *  stem, choices, figures, grid-in flag. No key, no explanation, no write, no lock (read-only, once per question). */
+function pwtPeek(code, sid, afterQid) {
+  var T0 = Date.now(), x = pwtStudent_(code, sid), t = x.t, s = x.s;
+  if (String(t.status) !== 'live') return { ok: false };
+  var cur = clean_(t.current_qid); if (!cur || (afterQid && String(afterQid) !== cur)) return { ok: false };
+  var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
+  var nx = clean_(t.next_qid), qid = '';
+  if (nx && !used[nx] && libQuestions_([nx]).length) qid = nx;                // "Assign next" first (as pwtCurrent_)
+  if (!qid) { var plan = pwtPlanOf_(t).filter(function (p) { return !used[p.qid]; }); if (!plan.length) plan = pwtPlanFill_(t, s, plan); if (plan.length) qid = plan[0].qid; }
+  if (!qid) return { ok: false };
+  var q = libQuestions_([qid])[0]; if (!q) return { ok: false };
+  var o = clientQuestion_(JSON.parse(JSON.stringify(q)), true), no = setQids_(s).length + 1;
+  o.part = SET_PART; o.display_no = no; o.label = 'Q' + no; o.no = no;
+  return { ok: true, after: cur, qid: qid, question: o, t: Date.now() - T0 };
 }
 
 /** Student: what is chosen / typed now — the script cache only (never the Sheet), read by the teacher's Refresh. */

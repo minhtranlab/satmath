@@ -2046,6 +2046,19 @@
     $('#scr-test').classList.add('pwt');
     $('#tb-title').textContent = 'Practise with teacher';
     $('#btn-view-back').textContent = 'Home';
+    if (q.status !== 'skipped') setTimeout(function () { pwtPeek(sid, q.qid); }, 700);   // #123 after it has rendered
+  }
+  /** #123 prefetch: the planned next question's CONTENT (no key, no explanation) while the student works on this one;
+   *  its images are loaded too. Memory only; once per question (again only when the session level changed). */
+  function pwtPeek(sid, afterQid) {
+    if (!VW || !VW.pwt || VW.pwtSid !== sid || VW.wait) return;
+    if (VW.pre && VW.pre.after === afterQid) return;
+    var tok = {}; VW.preTok = tok;
+    call('pwtPeek', A.code, sid, afterQid).then(function (r) {
+      if (!VW || VW.pwtSid !== sid || VW.preTok !== tok || !r || !r.ok || r.after !== afterQid) return;
+      VW.pre = { after: afterQid, qid: r.qid, q: r.question };
+      (r.question.figures || []).forEach(function (f) { if (f.src) { var im = new Image(); im.src = f.src; } });
+    }).catch(function () {});
   }
   function pwtBar(q) {
     var bar = $('#view-bar'), P = VW.pwt || {};
@@ -2057,7 +2070,7 @@
     var msg = q.status === 'open' ? (VW.msg[q.qid] || '') : '';
     var can = q.status === 'right' || q.status === 'fixed' || q.status === 'skipped';   // #114 only the student's own right answer (or the teacher's skip)
     bar.innerHTML = '<span><b>' + esc(q.label || '') + '</b></span>' + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
-      (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check">Check</button>' : '') +
+      (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check"' + (VW.wait === q.qid ? ' disabled aria-busy="true">Check …' : '>Check') + '</button>' : '') +   // #123 Check waits for the key
       (can ? '<button type="button" class="btn-blue" id="btn-pwt-next">Next question</button>' : '') +
       '<span class="muted fix-best">First try: <b id="pwt-ft">' + (P.right || 0) + '/' + (P.answered || 0) + '</b></span>';
     var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
@@ -2080,6 +2093,8 @@
   function pwtNextQ(btn) {
     var sid = VW.pwtSid; btn.disabled = true; btn.textContent = 'Loading…';
     var onQ = (curQ() || {}).qid || '';
+    var pre = VW.pre && VW.pre.after === onQ ? VW.pre : null;
+    if (pre) { pwtNextPre(sid, onQ, pre); return; }
     whenSaved(function () {
       call('pwtNext', A.code, sid, onQ).then(function (d) {
         if (d && d.ok === false) { btn.disabled = false; btn.textContent = 'Next question'; toast(d.msg || 'Try again.', 2500); return; }
@@ -2088,6 +2103,50 @@
         pwtShowQ(sid, d);
       }).catch(function (e) { btn.disabled = false; btn.textContent = 'Next question'; toast(errMsg(e), 3000); });
     });
+  }
+  /** #123 Next with the prefetched question: show it at once; the server confirms in the background (lock, #117 rules) and
+   *  sends the ENCODED key of the now open question — Check waits ("Check …") until it arrives. The teacher's choice wins:
+   *  another question from the server replaces this one. */
+  function pwtNextPre(sid, onQ, pre) {
+    var P = VW.pwt || {}, d0 = VW.d, t0 = Date.now();
+    var q = JSON.parse(JSON.stringify(pre.q));
+    q.status = 'open'; q.n_tries = 0; q.tries_left = null; q.tried = []; q.answer = ''; q.asked = false; q.ask_note = ''; q.can_next = false;
+    var d = { ok: true, session_id: sid, form_id: sid, title: d0.title, question_font: d0.question_font, reference_sheet: d0.reference_sheet, reference_html: d0.reference_html,
+              parts: d0.parts, questions: [q], settings: d0.settings, max_tries: d0.max_tries, best: VW.best, ask_note_max: d0.ask_note_max,
+              pwt: { n: q.no, answered: P.answered, right: P.right, scope: P.scope } };
+    try { penSet(false); penRemove(); } catch (e) {}
+    pwtShowQ(sid, d); VW.wait = q.qid; fixBar(curQ());
+    A.pwtT = { show: Date.now() - t0, key: null, swap: false };
+    whenSaved(function () {
+      call('pwtNext', A.code, sid, onQ, q.qid).then(function (r) { pwtConfirm(sid, q, r, t0); })
+        .catch(function (e) { if (VW && VW.pwtSid === sid) { toast(errMsg(e), 3000); pwtReopen(sid); } });
+    });
+  }
+  function pwtConfirm(sid, q, r, t0) {
+    if (!VW || VW.pwtSid !== sid) return;
+    if (r && r.ok === false) { toast(r.msg || 'Try again.', 2500); pwtReopen(sid); return; }
+    if (r.stale) { VW.wait = null; pwtStale(r); return; }
+    if (r.ended || r.empty) { VW.wait = null; pwtShowQ(sid, r); return; }
+    if (r.same) {                                                       // the prefetched question is the open one: the key, the counts
+      VW.wait = null; if (r.fk) VW.fk[q.qid] = r.fk; if (r.best) VW.best = r.best;
+      if (r.pwt) { VW.pwt.answered = r.pwt.answered; VW.pwt.right = r.pwt.right; }
+      A.pwtT.key = Date.now() - t0; A.pwtT.server = r.t;
+      var cur = curQ(); if (cur && cur.qid === q.qid) {
+        var cb = $('#btn-check'); if (cb) { cb.disabled = false; cb.removeAttribute('aria-busy'); cb.textContent = 'Check'; }
+        var ft = $('#pwt-ft'); if (ft) ft.textContent = (VW.pwt.right || 0) + '/' + (VW.pwt.answered || 0);
+        setTimeout(function () { pwtPeek(sid, q.qid); }, 300);           // the peek waited for the key: now the one after this
+      }
+      return;
+    }
+    // the teacher chose another question after the prefetch: the server's question wins
+    var ps = pst(), inp = $('.spr-in', qBox(q.qid)), typed = !!(ps && ps.ans[q.qid]) || !!(inp && inp.value.trim());
+    VW.wait = null; A.pwtT.swap = true; A.pwtT.key = Date.now() - t0; A.pwtT.server = r.t;
+    try { penSet(false); penRemove(); } catch (e) {}
+    pwtShowQ(sid, r);
+    if (typed) toast('Your teacher chose a different question.', 4000);
+  }
+  function pwtReopen(sid) {
+    call('pwtOpen', A.code, sid).then(function (d) { if (VW && VW.pwtSid === sid) { VW.wait = null; pwtShowQ(sid, d); } }).catch(function (e) { toast(errMsg(e), 3000); });
   }
   // what the student has chosen / typed, for the teacher's Live (script cache only; sent ≤ once a second while it changes)
   var PWT_TY = { last: '', t: 0 };
@@ -2160,6 +2219,7 @@
           if (r.stale) { pwtStale(r); return; }
           if (r.skipped) { pwtSkipped(q, r); return; }
           if (!r.ok) { toast(r.msg || 'Try again.', 2500); return; }
+          if (r.level_changed && VW.pwt) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123 the plan follows the new level
           if (r.correct !== mine.correct || r.status !== mine.status) applyCheck(q, ans, r);      // the server decides
           else if (r.best) { VW.best = r.best; var bb = $('#fix-best'); if (bb && curQ() && curQ().qid === q.qid) bb.textContent = r.best.right + '/' + r.best.n; }
         } });
@@ -2172,6 +2232,7 @@
       if (r.skipped) { pwtSkipped(q, r); return; }
       if (!r.ok) { btn.disabled = false; toast(r.msg || 'Try again.', 2500); return; }
       applyCheck(q, ans, r);
+      if (r.level_changed && VW && VW.pwt) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123
     }).catch(function (e) { btn.disabled = false; toast(errMsg(e), 3000); });
   }
   /* ================= #50 teacher go-over =================
@@ -3048,7 +3109,7 @@
   function showTeacher() { show('scr-teacher'); if (window.SMLT) window.SMLT.show(); }
   function initTeacher() {
     // the teacher page (TeacherPage.html) uses these helpers of the student client
-    window.SMLX = { ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
+    window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
                     goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
                     exitViewerQuiet: function () {

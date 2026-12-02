@@ -51,5 +51,6 @@ run node pwt118_test.js      # #118 Present (shared screen: no key before Show a
 run node progress120_test.js  # #120 My progress: one thin line per level across an empty week, big dots with a white ring (side by side when equal), grid / labels / tooltips kept, same chart on the teacher's student page
 run node myskills121_test.js  # #121 home Focus now (+ Practise 5); My skills order progress → gains → why → mistakes pie (panel, See these questions) → map; teacher page progress + pie side by side, no Focus now, sets last; phone no sideways scroll
 run node pwt125_test.js      # #125 Practise with teacher: the student's ABC cross-out on every try (own cross-outs kept, tried marked), Present shows them without ABC; normal Fix unchanged (fix47)
+run node pwt123_test.js      # #123 Practise with teacher: seamless Next — prefetch the next question's content (no key, read-only, once per question, images preloaded), Next shows it at once, Check waits ("Check …") for the encoded key; teacher change → swap (+ note), End / Skip / stale: the server wins; no polling
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"
