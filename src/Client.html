@@ -379,6 +379,12 @@
       var msb = el('button', { class: 'hz-btn ghost ms-entry', type: 'button', id: 'btn-myskills' }, 'My skills <span aria-hidden="true">→</span>');
       msb.onclick = function () { openSkills(); }; h2r.appendChild(msb); box.appendChild(h2r);
       box.appendChild(skillPicker(r));
+      if ((r.focus || []).length) {                                      // #121 Focus now: right under "Practise by skill"
+        box.appendChild(el('section', { class: 'hm-focus', id: 'home-focus' }, '<span class="hm-fh">Focus now</span><div class="hm-flist">' + r.focus.map(function (f) {
+          return '<div class="hm-frow"><span class="hm-fname">' + esc(f.name) + '</span><span class="hm-fat"><b>' + f.pct + '%</b> at ' + MS_LV[f.d] + '</span>' +
+            '<button type="button" class="hz-btn ghost hm-five" data-ms-prac="' + esc(f.k) + '" aria-label="Practise 5 questions of ' + esc(f.name) + '">Practise 5</button></div>';
+        }).join('') + '</div>'));
+      }
       box.appendChild(mixedCard(r));
       // ④ Review: questions missed or slow, until one clean try
       var rv = el('section', { class: 'sm-revcard', id: 'review-card' });
@@ -501,56 +507,11 @@
     }).catch(function (e) { if (!have) $('#ms-main').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
   }
   function msRender(d) { $('#ms-main').innerHTML = '<h1 class="ms-h1">My skills</h1>' + msHtml(d, {}); }
-  /** The My skills blocks. o.teacher: tick boxes + "Assign ticked skills" on the map, no Practise buttons. */
+  /** The My skills blocks (#121 order): My progress (top, wide) · This week's gains · Why I miss questions · My mistakes
+   *  (pie) · Skill map. o.teacher: no gains box, no Practise buttons, tick boxes on the map; o.part 'top' = progress + pie
+   *  side by side, 'rest' = why + map (the teacher's student page puts Recommended between them). */
   function msHtml(d, o) {
-    var N = d.min_n, T = !!(o && o.teacher), h = '<div class="ms-grid">';
-    // Focus now — % at the difficulty that gave the position
-    var fh = '<h2 class="ms-h2">Focus now</h2>', focus = d.focus.map(function (k) { return msK(k, d); }).filter(Boolean);
-    if (focus.length) {
-      fh += '<div class="ms-flist">' + focus.map(function (k) {
-        return '<div class="ms-frow"><button type="button" class="ms-fname" data-ms-open="' + esc(k.k) + '">' + esc(k.name) + '</button>' +
-          '<span class="ms-fat"><b>' + k.f_pct + '%</b> at ' + MS_LV[k.fd] + '</span>' +
-          (T ? '' : '<button type="button" class="ms-five" data-ms-prac="' + esc(k.k) + '" aria-label="Practise 5 questions of ' + esc(k.name) + '">5</button>') + '</div>';
-      }).join('') + '</div>';
-    } else fh += '<p class="ms-empty">' + (d.n_all ? 'Nothing below 80% yet' : 'No answers yet') + '</p>';
-    h += '<section class="ms-card" id="ms-focus">' + fh + '</section>';
-    // Why I miss questions
-    var y = d.why, wh = '<h2 class="ms-h2">Why I miss questions</h2>';
-    if (d.n_all) {
-      wh += '<div class="ms-why2"><div class="ms-wc" id="ms-rush">' + (y.wrong ? '<b class="ms-big rush">' + y.rushed + ' of ' + y.wrong + '</b><span>wrong answers were rushed (' + y.rushed_pct + '%)</span>' : '<b class="ms-big">0</b><span>wrong answers</span>') +
-        (y.rushed ? '<button type="button" class="ms-rv" data-ms-list="rushed">Review these ' + y.rushed + ' →</button>' : '') + '</div>' +
-        '<div class="ms-wc" id="ms-slow">' + (y.slow && y.slow_extra ? '<b class="ms-big slow">+' + y.slow_extra + '</b><span>slower than normal on ' + y.slow + ' right answer' + (y.slow === 1 ? '' : 's') + '</span>'
-          : y.slow ? '<b class="ms-big slow">' + y.slow + '</b><span>slow right answer' + (y.slow === 1 ? '' : 's') + '</span>' : '<b class="ms-big">0</b><span>slow right answers</span>') +
-        (y.slow ? '<button type="button" class="ms-rv" data-ms-list="slow">Review these ' + y.slow + ' →</button>' : '') + '</div></div>';
-    } else wh += '<p class="ms-empty">No answers yet</p>';
-    h += '<section class="ms-card" id="ms-why">' + wh + '</section>';
-    // My mistakes
-    var m = d.mistakes, mh = '<h2 class="ms-h2">My mistakes</h2>';
-    if (!m.enough) mh += '<p class="ms-empty">Not enough tagged yet</p>';
-    else mh += '<div class="mm-list">' + m.types.map(function (t, i) {
-      var tr = t.trend === 'up' ? '↑ ' : t.trend === 'down' ? '↓ ' : '= ';
-      return '<div class="mm-row' + (i === 0 ? ' top' : '') + '">' + (i === 0 ? '<span class="mm-badge">Most common</span>' : '') +
-        '<div class="mm-h"><b>' + esc(t.t) + '</b><span class="mm-n">' + t.n + ' · ' + t.share + '%</span></div><span class="ms-bar"><i class="mm" style="width:' + t.share + '%"></i></span>' +
-        '<div class="mm-meta"><span class="mm-tr" title="Last 4 weeks (the 4 weeks before)">' + tr + t.now + ' (' + t.before + ')</span><span>Most in: <b>' + t.skills.map(esc).join(', ') + '</b></span></div>' +
-        '<button type="button" class="hz-link mm-see" data-ms-list="mt:' + i + '">See these questions (' + t.n + ') →</button></div>';
-    }).join('') + '</div>';
-    h += '<section class="ms-card ms-wide" id="ms-mist">' + mh + '</section>';
-    // Skill map — 9 blocks per skill, one colour; gained blocks green
-    var map = '<div class="ms-maph"><h2 class="ms-h2">Skill map</h2>' +
-      (T ? '<button type="button" class="btn-outline ms-asg" id="ms-asg" disabled>Assign ticked skills</button>' : '') +
-      '<div class="ms-vs" role="group" aria-label="Compare with"><button type="button" data-ms-vs="7" aria-pressed="' + (MS.vs === 7) + '">vs last week</button><button type="button" data-ms-vs="30" aria-pressed="' + (MS.vs === 30) + '">vs last month</button></div></div>' +
-      '<div class="ms-lads">';
-    d.domains.forEach(function (dm) {
-      map += '<div class="ms-dom">' + esc(dm.name) + '</div>' + d.skills.filter(function (k) { return k.d === dm.d; }).map(function (k) {
-        var g = (k.gain[MS.vs] || {}).g || 0;
-        return '<div class="ms-lrow' + (T ? ' t' : '') + '" data-k="' + esc(k.k) + '">' + (T ? '<input type="checkbox" class="ms-ck" data-ms-ck="' + esc(k.k) + '" aria-label="Tick ' + esc(k.name) + '">' : '') +
-          '<button type="button" class="ms-lbtn" data-ms-open="' + esc(k.k) + '" aria-label="' + esc(k.name) + ': ' + msLadLabel(k) + (g ? ', +' + g : '') + '"><span class="ms-lname">' + esc(k.name) + '</span>' + msLadder(k) + '</button>' +
-          '<span class="ms-lg">' + (g ? '+' + g : '') + '</span>' +
-          (T ? '' : '<button type="button" class="ms-pr" data-ms-prac="' + esc(k.k) + '" aria-label="Practise 5 questions of ' + esc(k.name) + '">Practise</button>') + '</div>' +
-          (T ? '<div class="ms-tdet" id="ms-tdet-' + esc(k.k).replace(/\./g, '-') + '" hidden></div>' : '');
-      }).join('');
-    });
-    h += '<section class="ms-card ms-wide" id="ms-map">' + map + '</div></section>';
+    var N = d.min_n, T = !!(o && o.teacher), part = (o && o.part) || 'all', h = '';
     // My progress
     var ph = '<h2 class="ms-h2">My progress</h2>', any = d.weeks.some(function (w) { return w.E !== null || w.M !== null || w.H !== null; });
     if (any) {
@@ -571,10 +532,86 @@
         [0, 50, 100].map(function (g) { return '<line x1="24" x2="330" y1="' + Y(g) + '" y2="' + Y(g) + '" class="gl"/><text x="0" y="' + (Y(g) + 4) + '" class="ax">' + g + '%</text>'; }).join('') +
         lines + dots + d.weeks.map(function (w, i) { return '<text x="' + X(i) + '" y="134" text-anchor="' + (i === 3 ? 'end' : 'middle') + '" class="ax">' + (i === 3 ? 'This week' : (3 - i) + ' wk ago') + '</text>'; }).join('') + '</svg>';
     } else ph += '<p class="ms-empty">No weekly points yet</p>';
-    if (d.ups.length) ph += '<div class="ms-plist">' + d.ups.map(function (u) { return '<span class="ms-up">▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + ' <em>' + esc(u.when) + '</em></span>'; }).join('') + '</div>';
+    var upsP = T ? d.ups : d.ups.filter(function (u) { return u.age > 6; });   // #121 this week's level-ups are in "This week's gains" (student)
+    if (upsP.length) ph += '<div class="ms-plist">' + upsP.map(function (u) { return '<span class="ms-up">▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + ' <em>' + esc(u.when) + '</em></span>'; }).join('') + '</div>';
     if (d.review_open && !T) ph += '<button type="button" class="hz-link ms-rev" data-ms-rev="1">' + d.review_open + ' in Review →</button>';
-    h += '<section class="ms-card ms-wide" id="ms-prog">' + ph + '</section></div>';
+    var prog = '<section class="ms-card' + (part === 'top' ? '' : ' ms-wide') + '" id="ms-prog">' + ph + '</section>';
+    // #121 This week's gains: blocks gained vs 7 days ago + this week's level-ups (to motivate)
+    var gl = d.skills.filter(function (k) { return k.gain && k.gain[7] && k.gain[7].g > 0; }).sort(function (x, y) { return y.gain[7].g - x.gain[7].g; }).map(function (k) {
+      return '<li><span class="ms-gname">' + esc(k.name) + '</span><b class="ms-gplus">+' + k.gain[7].g + (k.gain[7].g === 1 ? ' block' : ' blocks') + '</b></li>';
+    }).concat(d.ups.filter(function (u) { return u.age <= 6; }).map(function (u) {
+      return '<li class="ms-gup"><span>▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + '</span><em>' + esc(u.when) + '</em></li>';
+    }));
+    var gains = '<section class="ms-card ms-wide" id="ms-gains"><h2 class="ms-h2">This week\'s gains</h2>' +
+      (gl.length ? '<ul class="ms-glist">' + gl.join('') + '</ul>' : '<p class="ms-empty">No gains yet this week — practise to grow your map</p>') + '</section>';
+    // Why I miss questions
+    var y = d.why, wh = '<h2 class="ms-h2">Why I miss questions</h2>';
+    if (d.n_all) {
+      wh += '<div class="ms-why2"><div class="ms-wc" id="ms-rush">' + (y.wrong ? '<b class="ms-big rush">' + y.rushed + ' of ' + y.wrong + '</b><span>wrong answers were rushed (' + y.rushed_pct + '%)</span>' : '<b class="ms-big">0</b><span>wrong answers</span>') +
+        (y.rushed ? '<button type="button" class="ms-rv" data-ms-list="rushed">Review these ' + y.rushed + ' →</button>' : '') + '</div>' +
+        '<div class="ms-wc" id="ms-slow">' + (y.slow && y.slow_extra ? '<b class="ms-big slow">+' + y.slow_extra + '</b><span>slower than normal on ' + y.slow + ' right answer' + (y.slow === 1 ? '' : 's') + '</span>'
+          : y.slow ? '<b class="ms-big slow">' + y.slow + '</b><span>slow right answer' + (y.slow === 1 ? '' : 's') + '</span>' : '<b class="ms-big">0</b><span>slow right answers</span>') +
+        (y.slow ? '<button type="button" class="ms-rv" data-ms-list="slow">Review these ' + y.slow + ' →</button>' : '') + '</div></div>';
+    } else wh += '<p class="ms-empty">No answers yet</p>';
+    h += '<section class="ms-card" id="ms-why">' + wh + '</section>';
+    var why = '<section class="ms-card" id="ms-why">' + wh + '</section>';
+    var mist = '<section class="ms-card" id="ms-mist">' + msPieHtml(d) + '</section>';
+    // Skill map — 9 blocks per skill, one colour; gained blocks green
+    var map = '<div class="ms-maph"><h2 class="ms-h2">Skill map</h2>' +
+      (T ? '<button type="button" class="btn-outline ms-asg" id="ms-asg" disabled>Assign ticked skills</button>' : '') +
+      '<div class="ms-vs" role="group" aria-label="Compare with"><button type="button" data-ms-vs="7" aria-pressed="' + (MS.vs === 7) + '">vs last week</button><button type="button" data-ms-vs="30" aria-pressed="' + (MS.vs === 30) + '">vs last month</button></div></div>' +
+      '<div class="ms-lads">';
+    d.domains.forEach(function (dm) {
+      map += '<div class="ms-dom">' + esc(dm.name) + '</div>' + d.skills.filter(function (k) { return k.d === dm.d; }).map(function (k) {
+        var g = (k.gain[MS.vs] || {}).g || 0;
+        return '<div class="ms-lrow' + (T ? ' t' : '') + '" data-k="' + esc(k.k) + '">' + (T ? '<input type="checkbox" class="ms-ck" data-ms-ck="' + esc(k.k) + '" aria-label="Tick ' + esc(k.name) + '">' : '') +
+          '<button type="button" class="ms-lbtn" data-ms-open="' + esc(k.k) + '" aria-label="' + esc(k.name) + ': ' + msLadLabel(k) + (g ? ', +' + g : '') + '"><span class="ms-lname">' + esc(k.name) + '</span>' + msLadder(k) + '</button>' +
+          '<span class="ms-lg">' + (g ? '+' + g : '') + '</span>' +
+          (T ? '' : '<button type="button" class="ms-pr" data-ms-prac="' + esc(k.k) + '" aria-label="Practise 5 questions of ' + esc(k.name) + '">Practise</button>') + '</div>' +
+          (T ? '<div class="ms-tdet" id="ms-tdet-' + esc(k.k).replace(/\./g, '-') + '" hidden></div>' : '');
+      }).join('');
+    });
+    var mapS = '<section class="ms-card ms-wide" id="ms-map">' + map + '</div></section>';
+    if (part === 'top') return '<div class="ms-grid ms-top2">' + prog + mist + '</div>';
+    if (part === 'rest') return '<div class="ms-grid">' + why.replace('class="ms-card"', 'class="ms-card ms-wide"') + mapS + '</div>';
+    return '<div class="ms-grid">' + prog + (T ? '' : gains) + why + mist + mapS + '</div>';
+  }
+  /** #121 My mistakes = a pie: each mistake type's share; a slice (or its legend row) opens a small panel: count + %,
+   *  last 4 weeks (the 4 weeks before), Most in, "See these questions (n) →". */
+  var MM_COL = ['#3b5bdb', '#e8590c', '#2f9e44', '#c2255c', '#7048e8', '#868e96'];
+  function msPieHtml(d, sel) {
+    var m = d.mistakes, h = '<h2 class="ms-h2">My mistakes</h2>';
+    if (!m.enough || !m.types.length) return h + '<p class="ms-empty">Not enough tagged yet</p>';
+    var tot = m.types.reduce(function (a, t) { return a + t.n; }, 0), ang = -Math.PI / 2, R = 54, C = 60, svg = '';
+    m.types.forEach(function (t, i) {
+      var f = t.n / tot, a2 = ang + f * 2 * Math.PI, col = MM_COL[i % MM_COL.length], on = sel === i;
+      if (f >= 0.9999) svg += '<circle class="mm-sl' + (on ? ' on' : '') + '" data-mm="' + i + '" cx="' + C + '" cy="' + C + '" r="' + R + '" fill="' + col + '"><title>' + esc(t.t) + ': ' + t.share + '%</title></circle>';
+      else {
+        var x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang), x2 = C + R * Math.cos(a2), y2 = C + R * Math.sin(a2);
+        svg += '<path class="mm-sl' + (on ? ' on' : '') + '" data-mm="' + i + '" fill="' + col + '" d="M' + C + ',' + C + ' L' + x1.toFixed(2) + ',' + y1.toFixed(2) + ' A' + R + ',' + R + ' 0 ' + (f > 0.5 ? 1 : 0) + ' 1 ' + x2.toFixed(2) + ',' + y2.toFixed(2) + ' Z"><title>' + esc(t.t) + ': ' + t.share + '%</title></path>';
+      }
+      ang = a2;
+    });
+    h += '<div class="mm-pie"><svg class="mm-svg" viewBox="0 0 120 120" role="img" aria-label="Mistake types: ' + m.types.map(function (t) { return esc(t.t) + ' ' + t.share + '%'; }).join(', ') + '">' + svg + '</svg>' +
+      '<div class="mm-leg">' + m.types.map(function (t, i) {
+        return '<button type="button" class="mm-lr' + (sel === i ? ' on' : '') + '" data-mm="' + i + '" aria-expanded="' + (sel === i) + '"><i style="background:' + MM_COL[i % MM_COL.length] + '"></i><span>' + esc(t.t) + '</span><b>' + t.share + '%</b></button>';
+      }).join('') + '</div></div>';
+    if (sel !== undefined && sel !== null && m.types[sel]) {
+      var t = m.types[sel], tr = t.trend === 'up' ? '↑' : t.trend === 'down' ? '↓' : '=';
+      h += '<div class="mm-pan" id="mm-pan"><div class="mm-ph"><i style="background:' + MM_COL[sel % MM_COL.length] + '"></i><b>' + esc(t.t) + '</b><button type="button" class="hz-link mm-close" data-mm="x" aria-label="Close">×</button></div>' +
+        '<table class="mm-tab"><tr><th>Count</th><td><b>' + t.n + '</b> · ' + t.share + '%</td></tr>' +
+        '<tr><th>Trend</th><td><span class="mm-tr ' + t.trend + '">' + tr + ' ' + t.now + '</span> <span class="muted">last 4 weeks (' + t.before + ' the 4 weeks before)</span></td></tr>' +
+        '<tr><th>Most in</th><td>' + t.skills.map(esc).join(', ') + '</td></tr></table>' +
+        '<button type="button" class="hz-link mm-see" data-ms-list="mt:' + sel + '">See these questions (' + t.n + ') →</button></div>';
+    }
     return h;
+  }
+  /** a slice / legend row: open its panel (again = close); x = close */
+  function msPieTap(root, d, v) {
+    var box = root.querySelector('#ms-mist'); if (!box) return;
+    var cur = box.getAttribute('data-sel'), i = v === 'x' || String(cur) === String(v) ? null : +v;
+    box.innerHTML = msPieHtml(d, i); if (i === null) box.removeAttribute('data-sel'); else box.setAttribute('data-sel', i);
+    var f = box.querySelector(i === null ? '.mm-lr' : '#mm-pan .mm-see'); if (f && i !== null) f.focus({ preventScroll: true });
   }
   /** A skill: its blocks, % right first try by difficulty, every sub-skill (Practise 5 = practice by sub-skill). */
   function openSkillPage(kk) {
@@ -636,6 +673,7 @@
       if ((t = e.target.closest('[data-ms-open]'))) { openSkillPage(t.getAttribute('data-ms-open')); return; }
       if ((t = e.target.closest('[data-ms-prac]'))) { MS.d = null; startPractice(t.getAttribute('data-ms-prac'), 5, t, ''); return; }
       if ((t = e.target.closest('[data-ms-psub]'))) { startSubPractice(t.getAttribute('data-ms-psub'), t); return; }
+      if ((t = e.target.closest('[data-mm]'))) { msPieTap(document.getElementById('ms-main'), MS.d, t.getAttribute('data-mm')); return; }   // #121 the mistakes pie
       if ((t = e.target.closest('[data-ms-list]'))) { openList(t.getAttribute('data-ms-list')); return; }
       if ((t = e.target.closest('[data-ms-vs]'))) {
         MS.vs = +t.getAttribute('data-ms-vs'); try { localStorage.setItem('sml_ms_vs', String(MS.vs)); } catch (er) { /* fine */ }
@@ -3007,7 +3045,7 @@
   function showTeacher() { show('scr-teacher'); if (window.SMLT) window.SMLT.show(); }
   function initTeacher() {
     // the teacher page (TeacherPage.html) uses these helpers of the student client
-    window.SMLX = { ms: { html: msHtml, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
+    window.SMLX = { ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
                     goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
                     exitViewerQuiet: function () {

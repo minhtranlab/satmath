@@ -535,5 +535,14 @@ function homeData(code) {
            assignments: assignmentsFor_(codeN, sets), open: open, history: history, sizes: sizes,
            review: { open: nReview, next: Math.min(REVIEW_SET_SIZE, nReview) },
            pwt: (function () { var t = pwtLiveOf_(codeN); return t ? { session_id: String(t.session_id), scope: pwtScopeName_(t), started: dateStr_(t.created_at),
-                                                                      answered: responsesOf_(t.session_id).length } : null; })() };
+                                                                      answered: responsesOf_(t.session_id).length } : null; })(),
+           focus: homeFocus_(codeN) };
+}
+/** #121 "Focus now" on the home page (moved from My skills): the same data — up to 3 skills, % at the difficulty that gave
+ *  the position — each with Practise 5. */
+function homeFocus_(codeN) {
+  try {
+    var m = mySkillsOf_(codeN);
+    return m.focus.map(function (k) { var x = m.skills.filter(function (y) { return y.k === k; })[0]; return x ? { k: x.k, name: x.name, pct: x.f_pct, d: x.fd } : null; }).filter(Boolean);
+  } catch (e) { return []; }
 }

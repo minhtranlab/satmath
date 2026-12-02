@@ -144,13 +144,13 @@ console.log('[server: practice by sub-skill]');
       }
       await page.click('#scr-home .sm-nav [data-top="skills"]'); await page.waitForSelector('#scr-skills.on #ms-map .ms-lrow');
       const txt = await page.$eval('#ms-main', e => e.innerText);
-      check(/Focus now/.test(txt) && /Why I miss questions/.test(txt) && /My mistakes/.test(txt) && /Skill map/.test(txt) && /My progress/.test(txt) && !!(await page.$('#scr-skills .sm-nav [data-top="home"]')), dev + ': My skills blocks + Home in the top bar');
+      check(!/Focus now/.test(txt) && /This week's gains/.test(txt) && /Why I miss questions/.test(txt) && /My mistakes/.test(txt) && /Skill map/.test(txt) && /My progress/.test(txt) && !!(await page.$('#scr-skills .sm-nav [data-top="home"]')), dev + ': My skills blocks + Home in the top bar');
       check(!(await page.$('#ms-gain')) && !/This week: \+/.test(txt) && !/answers in the last 60 days/.test(txt), dev + ': no "This week: +n steps" line, no caption');
       const cols = await page.evaluate(() => { const c = {}; document.querySelectorAll('#ms-map .ms-lad i').forEach(i => { const k = i.className || 'off'; c[k] = c[k] || new Set(); c[k].add(getComputedStyle(i).backgroundColor); }); return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, [...v]])); });
       check((cols.on || cols.up) && (!cols.on || (cols.on.length === 1 && cols.on[0] === 'rgb(50, 77, 199)')) && cols.off.length === 1 && cols.off[0] === 'rgb(227, 231, 240)' && (!cols.up || (cols.up.length === 1 && cols.up[0] === 'rgb(31, 157, 97)')), dev + ': one blue for the map, one light neutral for empty blocks, gained blocks green ' + JSON.stringify(cols));
       check(/^\+3$/.test(await page.$eval('#ms-map .ms-lrow[data-k="P.C"] .ms-lg', e => e.textContent)) && (await page.$$('#ms-map .ms-lrow[data-k="P.C"] .ms-lad i.up')).length === 3, dev + ': P.C gained 3 blocks this week: 3 green blocks + "+3"');
-      const fx = await page.$eval('#ms-focus', e => e.innerText);
-      check(/\d+% at (Easy|Medium|Hard)/.test(fx) || (!(await page.$('#ms-focus .ms-frow')) && /Nothing below 80% yet/.test(fx)), dev + ': Focus "n% at Medium" (' + fx.replace(/\s+/g, ' ') + ')');
+      const fx = await page.$eval('#ms-gains', e => e.innerText);
+      check(/\+3 blocks/.test(fx), dev + ': #121 This week\'s gains (' + fx.replace(/\s+/g, ' ').slice(0, 90) + ')');
       check(!/\b[EMH][123]\b/.test(await page.$eval('#ms-map', e => e.innerText)) && (await page.$$('#ms-map .ms-pr')).length === 19, dev + ': no "M2 / H1" text; a Practise button on each of the 19 rows');
       await full(page, 'ms70_skills' + tag);
       if (dev === 'desktop1280') {
@@ -188,7 +188,7 @@ console.log('[server: practice by sub-skill]');
       }
       await page.$eval('[data-prof="FX-T01"]', e => e.click()); await page.waitForSelector('#t-my #ms-map .ms-lrow');
       const tt = await page.$eval('#t-body', e => e.innerText);
-      check(['#ms-focus', '#ms-why', '#ms-mist', '#ms-map', '#ms-prog'].every(x => tt && true) && (await page.$$('#t-my #ms-focus, #t-my #ms-why, #t-my #ms-mist, #t-my #ms-map, #t-my #ms-prog')).length === 5, dev + ': teacher student page shows the same 5 blocks');
+      check((await page.$$('#t-mytop #ms-prog, #t-mytop #ms-mist, #t-my #ms-why, #t-my #ms-map')).length === 4 && !(await page.$('#t-body #ms-focus')), dev + ': #121 teacher student page: progress + pie on top, Why + map below, no Focus now');
       check(!/Level per skill|Good sets in a row|Timing:|Mistake types:|Placement tests|Slow \/ rushed/.test(tt) && (await page.$$('#t-my .ms-ck')).length === 19 && !(await page.$('#t-my .ms-pr')), dev + ': old table / lines gone; tick boxes on the map rows, no Practise buttons');
       const head = await page.$eval('#t-body .t-head', e => e.innerText);
       check(/●●●●/.test(head) && !/FX-T01/.test(head), dev + ': profile code hidden (' + head.replace(/\s+/g, ' ').slice(0, 80) + ')');
@@ -207,9 +207,9 @@ console.log('[server: practice by sub-skill]');
       await page.context().close();
     }
     console.log('new student');
-    { const { page } = await E.newPage('phone'); await H.login(page, E.url, 'FX-T03'); await page.waitForSelector('#btn-myskills'); await page.click('#btn-myskills'); await page.waitForSelector('#ms-focus .ms-empty');
+    { const { page } = await E.newPage('phone'); await H.login(page, E.url, 'FX-T03'); await page.waitForSelector('#btn-myskills'); await page.click('#btn-myskills'); await page.waitForSelector('#ms-gains .ms-empty');
       const t = await page.$eval('#ms-main', e => e.innerText);
-      check((await page.$$('#ms-map .ms-lad i.on, #ms-map .ms-lad i.up')).length === 0 && [...t.matchAll(/^.*$/gm)].length > 0 && $$len(await page.$$eval('.ms-empty', a => a.map(e => e.textContent))), 'new student: every block empty (≤ 6 words), no filled blocks');
+      check((await page.$$('#ms-map .ms-lad i.on, #ms-map .ms-lad i.up')).length === 0 && [...t.matchAll(/^.*$/gm)].length > 0 && $$len(await page.$$eval('.ms-empty:not(#ms-gains .ms-empty)', a => a.map(e => e.textContent))), 'new student: every block empty (≤ 6 words; the gains line is Minh\'s own text), no filled blocks');
       await full(page, 'ms70_new_phone'); await page.context().close(); }
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }

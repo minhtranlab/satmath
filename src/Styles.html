@@ -1091,13 +1091,6 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 #scr-skills .hz-btn, #scr-skill .hz-btn, #scr-mist .hz-btn { color: var(--ms-on-acc); }
 #scr-skills .hz-btn.ghost, #scr-skill .hz-btn.ghost, #scr-mist .hz-btn.ghost { background: transparent; color: var(--hz-acc); }
 /* My mistakes + question lists */
-.mm-list { display: flex; flex-direction: column; gap: 12px; }
-.mm-row { position: relative; border: 1px solid var(--hz-line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.mm-row.top { border: 2px solid var(--hz-acc); background: var(--ms-top); }
-.mm-badge { align-self: flex-start; font: 700 11.5px var(--hz-sans); letter-spacing: .04em; text-transform: uppercase; color: var(--ms-on-acc); background: var(--hz-acc); border-radius: 999px; padding: 2px 9px; }
-.mm-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.mm-h b { font-size: 16px; } .mm-n { font: 700 15px var(--hz-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mm-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; color: var(--hz-muted); }
 .mm-tr { font-weight: 600; color: var(--hz-ink); }
 .mm-see { align-self: flex-start; font-size: 14px; }
 .mm-qs { display: flex; flex-direction: column; }
@@ -1176,5 +1169,30 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 /* #119 Present = the question + tools + Show answer + Refresh + "Q<n> · updated" only */
 #scr-test.going.present .q-mark, #scr-test.going.present .q-elim, #scr-test.going.present #btn-nav,
 #scr-test.going.present #btn-back, #scr-test.going.present #btn-next { display: none !important; }
+/* #121 My skills re-layout: home Focus now, This week's gains, the mistakes pie, the teacher's progress + pie row */
+.hm-focus { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin: 12px 0 4px; padding: 12px 16px; border: 1px solid var(--hz-line); border-radius: 14px; background: #fffaf0; }
+.hm-fh { font: 700 15px var(--hz-sans); color: var(--hz-ink); padding-top: 6px; }
+.hm-flist { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.hm-frow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.hm-fname { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .hm-fat { color: var(--hz-muted); font-size: 14px; } .hm-fat b { color: var(--hz-ink); }
+.hm-five { margin-left: auto; font-size: 14px !important; padding: 5px 14px !important; }
+.ms-glist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.ms-glist li { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #edf9f0; border: 1px solid #bfe3c9; font-size: 14.5px; }
+.ms-gplus { color: #1f7a3d; } .ms-gup { color: var(--ms-up-t); font-weight: 600; } .ms-gup em { color: var(--hz-faint); font-style: normal; font-weight: 500; }
+.mm-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+.mm-svg { width: 132px; height: 132px; flex: none; }
+.mm-sl { stroke: #fff; stroke-width: 1.5; cursor: pointer; transition: opacity .15s; }
+.mm-pie:has(.mm-sl.on) .mm-sl:not(.on) { opacity: .45; }
+.mm-leg { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+.mm-lr { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; color: var(--hz-ink); }
+.mm-lr:hover, .mm-lr.on { background: #f1f3f9; } .mm-lr i, .mm-ph i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.mm-lr b { font-variant-numeric: tabular-nums; }
+.mm-pan { margin-top: 12px; border: 1px solid var(--hz-line); border-radius: 12px; padding: 10px 14px; background: #fbfcff; }
+.mm-ph { display: flex; align-items: center; gap: 8px; } .mm-ph b { flex: 1; } .mm-close { font-size: 20px; line-height: 1; padding: 0 4px; }
+.mm-tab { border-collapse: collapse; margin: 6px 0 8px; font-size: 14px; } .mm-tab th { text-align: left; color: var(--hz-muted); font-weight: 600; padding: 3px 14px 3px 0; vertical-align: top; } .mm-tab td { padding: 3px 0; }
+.mm-tr.up { color: #c92a2a; } .mm-tr.down { color: #2f9e44; }
+.ms-top2 { margin: 8px 0 18px; } .ms-top2 .ms-card { margin-top: 0; }
+.ms-wide .ms-chart { max-width: 640px; }
+@media (max-width: 560px) { .hm-fh { flex-basis: 100%; padding-top: 0; } }
 </style>
 

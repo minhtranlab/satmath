@@ -808,8 +808,10 @@
         '<div class="t-actions">' + (r.pwt ? pwtBtns(r.pwt.session_id, s.name, 't-p') : '<button class="btn-blue" type="button" id="t-p-pwt">Practise with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
       h += '<div class="t-stats"><div><b>' + t.answers + '</b>answers</div><div><b>' + pct(t.first_try_right, t.answers) + '</b>first try</div><div><b>' + pct(t.best_right, t.answers) + '</b>best</div>' +
         '<div><b>' + t.tries + '</b>tries</div><div><b>' + t.time_min + '</b>minutes</div><div><b>' + r.review_open + '</b>in Review</div><div><b>' + r.asks_open + '</b>asked</div></div>';
+      // #121 top: My progress + the mistakes pie side by side (stacked on a phone); then Recommended; then Why + the skills; the sets last
+      h += '<div class="ms-scope" id="t-mytop">' + X.ms.html(r.my, { teacher: true, part: 'top' }) + '</div>';
       h += recBox(s.code, r.recommend);
-      h += '<div class="ms-scope" id="t-my">' + X.ms.html(r.my, { teacher: true }) + '</div>';     // #70 = the student's My skills + extras
+      h += '<div class="ms-scope" id="t-my">' + X.ms.html(r.my, { teacher: true, part: 'rest' }) + '</div>';     // #70 = the student's My skills + extras
       h += '<h2 class="t-h2">Sets</h2>' + (r.sets.length ? '<div class="t-tw"><table class="t-table" id="t-sets"><tr><th>Date</th><th>Set</th><th>First Try</th><th>Best</th><th>Time</th><th>Left the window</th><th></th></tr>' + r.sets.map(function (x, i) {
         var pl = x.kind === 'placement';
         return '<tr' + (pl ? ' class="t-plrow"' : '') + '><td class="muted">' + esc(x.date) + '</td><td>' + esc(x.title) + (pl && x.form ? ' · ' + esc(x.form) : '') + '</td><td>' + (x.done ? x.first_try + '/' + x.n : '<span class="muted">' + esc(x.progress || 'open') + '</span>') + '</td><td>' + (x.done && !pl ? x.best + '/' + x.n : '') + '</td>' +
@@ -847,10 +849,12 @@
     var MS = X.ms.S, N = d.min_n, ticked = {};
     var topicOf = function (k) { var x = d.skills.filter(function (y) { return y.k === k; })[0]; return { code: k, n: 4, diffs: diffsFor(x && x.level) }; };
     var updAsg = function () { var n = Object.keys(ticked).length, b = $('#ms-asg', root); if (!b) return; b.disabled = !n; b.textContent = n ? 'Assign ' + n + (n === 1 ? ' skill' : ' skills') : 'Assign ticked skills'; };
-    var redraw = function () { root.innerHTML = X.ms.html(d, { teacher: true }); Object.keys(ticked).forEach(function (k) { var c = root.querySelector('[data-ms-ck="' + k + '"]'); if (c) c.checked = true; }); updAsg(); };
-    root.onclick = function (e) {
+    var redraw = function () { root.innerHTML = X.ms.html(d, { teacher: true, part: 'rest' }); Object.keys(ticked).forEach(function (k) { var c = root.querySelector('[data-ms-ck="' + k + '"]'); if (c) c.checked = true; }); updAsg(); };
+    var top = $('#t-mytop');
+    var onTap = function (e) {
       if (!e.target.closest) return;
       var t;
+      if ((t = e.target.closest('[data-mm]'))) { X.ms.pieTap(top, d, t.getAttribute('data-mm')); return; }   // #121 the mistakes pie
       if ((t = e.target.closest('[data-ms-ck]'))) { var k0 = t.getAttribute('data-ms-ck'); if (t.checked) ticked[k0] = 1; else delete ticked[k0]; updAsg(); return; }
       if ((t = e.target.closest('#ms-asg'))) { var tp = Object.keys(ticked).map(topicOf); if (tp.length) openBuilder('st:' + s.code, { topics: tp }); return; }
       if ((t = e.target.closest('[data-ms-vs]'))) { MS.vs = +t.getAttribute('data-ms-vs'); try { localStorage.setItem('sml_ms_vs', String(MS.vs)); } catch (er) { /* fine */ } redraw(); return; }
@@ -868,6 +872,7 @@
         if (!t.closest('.ms-lrow')) p.scrollIntoView({ block: 'center' });
       }
     };
+    root.onclick = onTap; if (top) top.onclick = onTap;
     updAsg();
   }
   /** Turn a student on / off or rename: the profile and the lists change at once; saved in the background. */
