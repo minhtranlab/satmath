@@ -52,6 +52,16 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     check(n3.ended === true && !n3.fk, 'the teacher ended after the prefetch → Next says ended (no key)');
     G().fresh(); check(G().call('pwtPeek', [S2, sid2, X]).ok === false, 'peek after the end → nothing');
 
+    // the level moved after the plan was saved (a first try changes it; the plan is re-made only at Next) → the peek follows the new level
+    G().fresh(); const S3 = G().call('createStudent', [T, 'Peek Level (test)', []]).student_code;
+    G().fresh(); const sid3 = G().call('pwtStart', [T, S3, ['*'], 'M']).session_id;
+    G().fresh(); const o3 = G().call('pwtOpen', [S3, sid3]); const q31 = o3.questions[0].qid; k = keyQ(q31);
+    G().fresh(); G().call('pwtCheck', [S3, sid3, q31, k.key, 20]);
+    G().fresh(); const t3 = G().ctx.pwtFind_(sid3); G().ctx.updateRow_('Teacher_Sessions', t3._row, { level_now: 'E' });
+    G().fresh(); const pk31 = G().call('pwtPeek', [S3, sid3, q31]);
+    G().fresh(); const n31 = G().call('pwtNext', [S3, sid3, q31, pk31.qid]);
+    check(n31.same === true && String(G().ctx.libQuestions_([pk31.qid])[0].tags.difficulty) === 'E', 'the level changed after the plan was saved → the peek follows the new level and Next confirms it ("same", no swap)');
+
     // ---------- browser ----------
     G().fresh(); const SC = G().call('createStudent', [T, 'Peek Kid (test)', []]).student_code;
     G().fresh(); const sid = G().call('pwtStart', [T, SC, ['*'], 'M']).session_id;

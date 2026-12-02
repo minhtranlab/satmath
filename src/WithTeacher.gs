@@ -294,7 +294,7 @@ function pwtPeek(code, sid, afterQid) {
   var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
   var nx = clean_(t.next_qid), qid = '';
   if (nx && !used[nx] && libQuestions_([nx]).length) qid = nx;                // "Assign next" first (as pwtCurrent_)
-  if (!qid) { var plan = pwtPlanOf_(t).filter(function (p) { return !used[p.qid]; }); if (!plan.length) plan = pwtPlanFill_(t, s, plan); if (plan.length) qid = plan[0].qid; }
+  if (!qid) { var plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); if (plan.length) qid = plan[0].qid; }   // exactly as pwtCurrent_ (a level change drops stale slots) — not saved
   if (!qid) return { ok: false };
   var q = libQuestions_([qid])[0]; if (!q) return { ok: false };
   var o = clientQuestion_(JSON.parse(JSON.stringify(q)), true), no = setQids_(s).length + 1;
