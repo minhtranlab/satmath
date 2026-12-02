@@ -108,9 +108,9 @@ async function goOver(E, dev, key, qids) {
       await page.click('#pen-bar [data-pt="undo"]'); check((await ink(page, L)).n === a1.n, 'Undo → back');
       await shot(page, 'pen108_select');
       // pen off: drawing stays visible, clicks reach the question again; next question: gone
-      await page.click('#pen-bar [data-pt="off"]');
+      await page.click('#pen-bar [data-pt="pen"]');
       check((await ink(page, L)).n === a1.n && (await ink(page, R)).n > 100, 'Pen off → the drawing stays on screen');
-      await page.click('#tool-pen');
+      await page.click('#pen-bar [data-pt="pen"]');   // #124 the Pen button turns it on again (the bar stayed open)
       await page.click('#btn-next'); await sleep(400);
       check((await page.$$('#scr-test canvas.pen-cv')).length >= 1 && (await ink(page, '#tmain canvas.pen-cv')).n === 0, 'next question (one page) → one layer over the whole page, empty');
       await page.click('#btn-back'); await sleep(400);

@@ -78,7 +78,7 @@ async function goOver(E, dev, key, qids) {
       await page.tap('#pen-finger'); await sleep(100);
       check(await page.evaluate(() => localStorage.getItem('sml_finger_draws')) === 'off' && await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls')), 'tap again → off (a finger scrolls), kept = off');
       await page.tap('#pen-finger');                                          // leave it on for the next page (same device)
-      await page.tap('#pen-bar [data-pt="off"]'); await sleep(100);
+      await page.tap('#pen-bar [data-pt="pen"]'); await sleep(100);
       const us2 = await page.$eval('#scr-test .q.on .stem, #scr-test .q.on', e => { const s = getComputedStyle(e); return s.webkitUserSelect || s.userSelect; });
       check(!/none/.test(us2), 'Pen off → text can be selected again (' + us2 + ')');
       // same device, a new go-over: the switch is remembered

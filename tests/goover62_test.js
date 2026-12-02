@@ -149,7 +149,7 @@ console.log('[server: the set\'s keys in the TEACHER go-over payloads only]');
     const p4 = await px(); check(p4.n === 0, 'next question → the canvas is empty');
     await page.click('#btn-back'); await sleep(400);
     const p5 = await px(); check(p5.n === 0, 'back to the first question → still empty (drawings are not kept)');
-    await page.click('#pen-bar [data-pt="off"]');
+    await page.click('#pen-bar [data-pt="pen"]');
     const ch = await page.$('#scr-test .q.on .ch'); if (ch) { await ch.click(); check(await ch.evaluate(e => e.classList.contains('sel')), 'Pen off → clicks choose an answer again'); }
     await page.click('#btn-view-back'); await page.waitForSelector('#scr-teacher.on');
 

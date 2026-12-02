@@ -2560,7 +2560,7 @@
      the left, the question on the right) or the whole page. One canvas inside each pane: a stroke belongs to the pane it
      starts on, is kept in that pane's content coordinates, scrolls with it and stays in place when the divider is dragged.
      Select = a loop around strokes → dashed box → drag (inside the pane), Delete, Undo. */
-  var PEN = { on: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], cvs: [], qid: null, penSeen: false, sel: [], lasso: null, lp: -1, ro: null, raf: 0 };
+  var PEN = { on: false, bar: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], redo: [], cvs: [], qid: null, penSeen: false, sel: [], lasso: null, lp: -1, ro: null, raf: 0 };
   /* #107 iPad (Minh 26/11): Apple Pencil draws at once, a finger scrolls. #111: a finger draws only when the "✋ Finger draws"
      switch is on (kept on this device); nothing saved = off. */
   function penFingerPref() { try { return localStorage.getItem('sml_finger_draws') || ''; } catch (e) { return ''; } }
@@ -2580,7 +2580,7 @@
   function penRemove() {
     PEN.cvs.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
     if (PEN.ro) { try { PEN.ro.disconnect(); } catch (e) {} PEN.ro = null; }
-    PEN.cvs = []; PEN.strokes = []; PEN.hist = []; PEN.sel = []; PEN.lasso = null;
+    PEN.cvs = []; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null;
   }
   function penCanvas() {
     var ps = penPanes(); if (!ps.length) return null;
@@ -2634,8 +2634,14 @@
       }
     });
     var d = $('#pen-del'); if (d) d.hidden = !PEN.sel.length;
+    penUndoSync();
   }
-  function penSnap() { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); if (PEN.hist.length > 60) PEN.hist.shift(); }
+  function penUndoSync() {                                               // #124 Undo / Redo look off when there is nothing to undo / redo
+    var u = $('#pen-undo'), r = $('#pen-redo');
+    if (u) u.setAttribute('aria-disabled', PEN.hist.length ? 'false' : 'true');
+    if (r) r.setAttribute('aria-disabled', PEN.redo.length ? 'false' : 'true');
+  }
+  function penSnap() { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); if (PEN.hist.length > 60) PEN.hist.shift(); PEN.redo = []; }   // #124 a new stroke / action clears Redo
   function inPoly(pt, poly) {
     var x = pt[0], y = pt[1], ins = false;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -2702,32 +2708,42 @@
     penRemove(); PEN.qid = qid;
     if (PEN.on) setTimeout(function () { if (PEN.on) penCanvas(); }, 0);
   }
-  function penSet(on) {
+  /** Open (on = true) or close the pen: the bar + drawing. Closing = pen off and the bar hidden (Next, Exit, the top Pen tool). */
+  function penSet(on) { PEN.bar = !!on; penOn(!!on); }
+  /** #124 the pen on / off with the bar left open (the Pen button in the bar; a colour, width, Eraser or Select turns it on). */
+  function penOn(on) {
     PEN.on = !!on;
     $('#scr-test').classList.toggle('pen-on', PEN.on);
-    $('#pen-bar').hidden = !PEN.on; $('#tool-pen').classList.toggle('active', PEN.on);
+    $('#pen-bar').hidden = !PEN.bar; $('#tool-pen').classList.toggle('active', PEN.bar);
+    var tg = $('#pen-tog');
+    if (tg) { tg.classList.toggle('on', PEN.on); tg.setAttribute('aria-pressed', PEN.on ? 'true' : 'false'); tg.title = PEN.on ? 'Pen on · tap to turn it off' : 'Pen off · tap to turn it on'; }
     if (!PEN.on) { PEN.sel = []; PEN.lasso = null; penDraw(); }           // the drawing stays visible (pen put away)
     if (PEN.on) { hideHlToolbar(); penCanvas(); penFingerSync(); }
+    penBarSync();
   }
   function penBarSync() {
     $$('#pen-bar [data-pc]').forEach(function (b) { b.classList.toggle('on', PEN.tool === 'pen' && b.getAttribute('data-pc') === PEN.color); });
     $$('#pen-bar [data-pw]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-pw') === PEN.w); });
-    $('#pen-bar [data-pt="eraser"]').classList.toggle('on', PEN.tool === 'eraser');
-    $('#pen-bar [data-pt="select"]').classList.toggle('on', PEN.tool === 'select');
+    $('#pen-bar [data-pt="eraser"]').classList.toggle('on', PEN.on && PEN.tool === 'eraser');   // #124 a tool is lit only while the pen is on
+    $('#pen-bar [data-pt="select"]').classList.toggle('on', PEN.on && PEN.tool === 'select');
+    penUndoSync();
     $('#scr-test').classList.toggle('pen-select', PEN.tool === 'select');
   }
   function penDelSel() { if (!PEN.sel.length) return; penSnap(); var gone = PEN.sel; PEN.strokes = PEN.strokes.filter(function (s) { return gone.indexOf(s) < 0; }); PEN.sel = []; penDraw(); }
   function initPen() {
-    $('#tool-pen').onclick = function () { penSet(!PEN.on); };
-    $$('#pen-bar [data-pc]').forEach(function (b) { b.onclick = function () { PEN.color = b.getAttribute('data-pc'); PEN.tool = 'pen'; PEN.sel = []; penDraw(); penBarSync(); }; });
-    $$('#pen-bar [data-pw]').forEach(function (b) { b.onclick = function () { PEN.w = +b.getAttribute('data-pw'); if (PEN.tool !== 'pen') PEN.tool = 'pen'; PEN.sel = []; penDraw(); penBarSync(); }; });
+    $('#tool-pen').onclick = function () { penSet(!PEN.bar); };
+    var onAuto = function () { if (!PEN.on) penOn(true); };                  // #124 Minh: choosing a colour turns the pen on (so do width / Eraser / Select)
+    $$('#pen-bar [data-pc]').forEach(function (b) { b.onclick = function () { PEN.color = b.getAttribute('data-pc'); PEN.tool = 'pen'; PEN.sel = []; onAuto(); penDraw(); penBarSync(); }; });
+    $$('#pen-bar [data-pw]').forEach(function (b) { b.onclick = function () { PEN.w = +b.getAttribute('data-pw'); if (PEN.tool !== 'pen') PEN.tool = 'pen'; PEN.sel = []; onAuto(); penDraw(); penBarSync(); }; });
     $$('#pen-bar [data-pt]').forEach(function (b) { b.onclick = function () {
       var t = b.getAttribute('data-pt');
-      if (t === 'eraser' || t === 'select') { PEN.tool = PEN.tool === t ? 'pen' : t; PEN.sel = []; penDraw(); }
-      else if (t === 'undo') { if (PEN.hist.length) { PEN.strokes = PEN.hist.pop(); PEN.sel = []; penDraw(); } }
+      if (t === 'pen') { penOn(!PEN.on); return; }
+      if (t === 'eraser' || t === 'select') { PEN.tool = PEN.on && PEN.tool === t ? 'pen' : t; PEN.sel = []; onAuto(); penDraw(); }
+      else if (t === 'undo') { if (PEN.hist.length) { PEN.redo.push(JSON.parse(JSON.stringify(PEN.strokes))); PEN.strokes = PEN.hist.pop(); PEN.sel = []; penDraw(); } }
+      else if (t === 'redo') { if (PEN.redo.length) { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); PEN.strokes = PEN.redo.pop(); PEN.sel = []; penDraw(); } }   // #124 re-apply the last undone action
       else if (t === 'clear') { if (PEN.strokes.length) { penSnap(); PEN.strokes = []; PEN.sel = []; penDraw(); } }
       else if (t === 'del') penDelSel();
-      else if (t === 'off') penSet(false);
+      else if (t === 'off') penOn(false);
       else if (t === 'finger') { var nv = penFingerDraws() ? 'off' : 'on'; try { localStorage.setItem('sml_finger_draws', nv); } catch (x) {} penFingerSync(); }
       penBarSync();
     }; });

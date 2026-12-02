@@ -1198,5 +1198,16 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 #scr-test.pwt.fixing .q:not(.fix-done) .q-elim { display: inline-block !important; }
 #scr-test.pwt.fixing .q.elim-mode:not(.fix-done) .ch-row:not(.out) .strike { display: block !important; }
 #scr-test.pwt.fixing .q.elim-mode:not(.fix-done) .ch-row.out:not(.tried) .undo { display: block !important; }
+
+/* #124 pen bar = icons (set A "thin line", Minh 02/12): 44 px buttons, 26 px icons, line 1.7; active = light blue + blue icon.
+   One Pen button: on (pen icon, highlighted) ⇄ off (pen with a slash); the bar stays open while the pen is off. */
+#pen-bar .pb-i { width: 44px; height: 44px; min-height: 0; flex: none; display: inline-grid; place-items: center; padding: 0; background: #fff; border: 1.5px solid #cfd4df; border-radius: 10px; color: var(--ink, #1b2230); cursor: pointer; }
+#pen-bar .pb-i svg { width: 26px; height: 26px; overflow: visible; pointer-events: none; }
+#pen-bar .pb-i.on, #pen-bar .pb-i.pb-finger.on { background: #e4e9fb; border-color: #324dc7; color: #324dc7; }
+#pen-bar .pb-i[aria-disabled="true"] { opacity: .38; }
+#pen-bar .pb-i[hidden] { display: none; }
+#pen-bar .pb-pen .i-on, #pen-bar .pb-pen.on .i-off { display: none; }
+#pen-bar .pb-pen.on .i-on { display: block; }
+@media (max-width: 600px) { #pen-bar { padding: 6px 12px; } #pen-bar .pb-i { width: 40px; height: 40px; } #pen-bar .pb-i svg { width: 24px; height: 24px; } }
 </style>
 
