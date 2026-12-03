@@ -424,7 +424,7 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 #scr-test.going.fold-strip #go-strip > :not(.fold-btn) { display: none !important; }
 #scr-test.going.fold-strip #go-strip .fold-btn { top: 1px; height: 20px; width: 44px; border-width: 1px; }
 #scr-test.going.fold-strip #go-strip .fold-btn svg { transform: none; }
-#go-strip .gl-at.gl-err, .pp-wait .gl-err { color: var(--red); font-weight: 600; }
+#go-strip .gl-at.gl-err, #fb-go .gl-at.gl-err, .pp-wait .gl-err { color: var(--red); font-weight: 600; }
 .rv-st.pwt-skip { color: #8a4b00; font-weight: 700; }
 .res-pwt-end { background: #eef4ff; border: 1.5px solid #c9d8f5; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
 .pwt-qs { width: 100%; border-collapse: collapse; font-size: 14.5px; }
@@ -1209,5 +1209,36 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 #pen-bar .pb-pen .i-on, #pen-bar .pb-pen.on .i-off { display: none; }
 #pen-bar .pb-pen.on .i-on { display: block; }
 @media (max-width: 600px) { #pen-bar { padding: 6px 12px; } #pen-bar .pb-i { width: 40px; height: 40px; } #pen-bar .pb-i svg { width: 24px; height: 24px; } }
+
+/* #126 Present: one bar less (no Q bar on top, no strip above the bottom bar) — zoom, Refresh and "Q<n> · updated" in the bottom bar */
+#scr-test.going.present #view-bar, #scr-test.going.present #go-strip { display: none !important; }
+#scr-test.going.present #fbar { grid-template-columns: 1fr; }
+#scr-test.going.present .fb-center, #scr-test.going.present .fb-right { display: none; }
+#scr-test.going.present #fb-left { width: 100%; }
+#scr-test.going.present #fb-go { flex: 1; min-width: 0; }
+#fb-go .pres-r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#fb-go .pres-z { display: inline-flex; gap: 4px; }
+#fb-go .pz { min-width: 46px; padding: 8px 10px; font-weight: 700; }
+#fb-go .pz:disabled { opacity: .4; }
+#fb-go .gl-at { white-space: nowrap; }
+/* #126 the grid-in directions pane folds to the LEFT */
+.spr-dir-pane { position: relative; }
+.spr-tab { position: absolute; top: 10px; right: 8px; z-index: 7; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 32px; height: 32px; padding: 0;
+  background: #fff; border: 1.5px solid #cfd4df; border-radius: 8px; color: var(--ink, #1b2230); cursor: pointer; }
+.spr-tab .spr-tab-l { display: none; }
+.spr-dir-pane .spr-dir-body { padding-right: 34px; }
+#scr-test.spr-fold .q.spr-split.on { grid-template-columns: 44px 0 1fr; }
+#scr-test.spr-fold .q.spr-split .q-divider { visibility: hidden; pointer-events: none; }   /* stays in the grid (3 columns) */
+#scr-test.spr-fold .spr-dir-pane { padding: 8px 4px; overflow: hidden; }
+#scr-test.spr-fold .spr-dir-pane .spr-dir-body { display: none; }
+#scr-test.spr-fold .spr-tab { position: static; width: 34px; height: auto; min-height: 220px; padding: 10px 0; flex-direction: column; background: var(--bg-2, #f3f4f7); }
+#scr-test.spr-fold .spr-tab svg { transform: rotate(180deg); }
+#scr-test.spr-fold .spr-tab .spr-tab-l { display: block; writing-mode: vertical-rl; font: 600 13px/1 "Noto Sans", system-ui, sans-serif; letter-spacing: .02em; }
+@media (max-width: 860px) {
+  #scr-test.spr-fold .q.spr-split.on { grid-template-columns: 1fr; }
+  #scr-test.spr-fold .spr-tab { min-height: 0; width: auto; flex-direction: row; padding: 6px 12px; }
+  #scr-test.spr-fold .spr-tab svg { transform: rotate(-90deg); }
+  #scr-test.spr-fold .spr-tab .spr-tab-l { writing-mode: horizontal-tb; }
+}
 </style>
 

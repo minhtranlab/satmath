@@ -37,7 +37,7 @@ const T = 'TEACH-FX-9';
     // Present: no ABC, but the student's own cross-outs
     const t = (await E.newPage('ipad')).page; t.on('pageerror', () => errs++);
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="' + SC + '"]'); await t.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live'); await sleep(300);
+    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going.present #gl-ref'); await sleep(300);
     const pv = await t.evaluate(([a, b, c]) => { const r = L => document.querySelector('#scr-test .q.on .ch-row[data-l="' + L + '"]'); const qe = document.querySelector('#scr-test .q.on .q-elim');
       return { abc: !!qe && getComputedStyle(qe).display !== 'none', tried: r(a).classList.contains('tried'), m1: r(b).classList.contains('out'), m2: r(c).classList.contains('out') }; }, [w1, mine, w2]);
     check(!pv.abc && pv.tried && pv.m1 && pv.m2, 'Present: no ABC button; the wrong try marked; the student\'s cross-outs (' + mine + ', ' + w2 + ') shown');

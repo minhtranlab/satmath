@@ -534,10 +534,10 @@
     }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
   var PWT_PAGES = 'https://minhtranlab.github.io/satmath/';
-  function pwtBack() { PC = null; X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = PWT.from || 'home'; PWT.from = null; stale(/^(prof\||cv\|)/); window.SMLT.show(); }
+  function pwtBack() { PC = null; PWT.pre = null; PWT.preTok = (PWT.preTok || 0) + 1; X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = PWT.from || 'home'; PWT.from = null; stale(/^(prof\||cv\|)/); window.SMLT.show(); }
   function pwtFrom() { if (T.view !== 'pwtc' && T.view !== 'pwtp') PWT.from = T.view; }
   /** #117 the Refresh button never stays on "Refreshing…": an error (or no answer in 30 s) puts it back + a red line. */
-  function pwtRead(sid, mode, ok, ids) {
+  function pwtRead(sid, mode, ok, ids, have) {
     var over = false, fail = function (msg) {
       var b = $(ids.btn); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
       var at = $(ids.at); if (at) { at.textContent = 'Refresh failed · ' + msg + ' · try again'; at.classList.add('gl-err'); }
@@ -545,10 +545,44 @@
     };
     var b0 = $(ids.btn); if (b0) { b0.disabled = true; b0.textContent = 'Refreshing…'; }
     var tm = setTimeout(function () { over = true; fail('no answer from the server'); }, 30000);
-    call('pwtLive', A.code, sid, mode).then(function (d) { clearTimeout(tm); if (over) return; try { ok(d); } catch (e) { fail(X.errMsg(e)); } })
+    PWT.t0 = Date.now();                                                  // #126 timing: Refresh press → the screen is drawn
+    call('pwtLive', A.code, sid, mode, have || []).then(function (d) { clearTimeout(tm); if (over) return; PWT.tNet = Date.now() - PWT.t0; try { ok(d); } catch (e) { fail(X.errMsg(e)); } })
       .catch(function (e) { clearTimeout(tm); if (!over) fail(X.errMsg(e)); });
   }
   function pwtStamp(L) { return (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8); }
+  /* #126 Teacher screens, faster (Minh 03/12):
+     · Present: the key + CB explanation load quietly right after the question is on screen (teacherKey) and stay hidden in
+       memory — "Show answer" only reveals it. Nothing is shown before the press. (Control already gets its key with the Refresh.)
+     · Both: after each Refresh the student's NEXT question (Assign next / Up next #1, pwtLiveNext, read only) loads quietly, with
+       its key and images. Refresh then tells the server what this screen holds (pwtLive `have`): when the student is on one of
+       those, the answer is the live info only and the question is drawn from memory at once; anything else → the server's
+       question in full (server wins). No polling: everything starts from the teacher's own Refresh. */
+  function pwtPre(sid, mode, afterQid) {
+    PWT.pre = null; if (!afterQid) return;
+    var tok = PWT.preTok = (PWT.preTok || 0) + 1;
+    call('pwtLiveNext', A.code, sid, mode, afterQid).then(function (r) {
+      if (tok !== PWT.preTok || !r || !r.ok) return;
+      PWT.pre = { sid: sid, mode: mode, after: r.after, qid: r.qid, no: r.no, d: r.d, key: r.pre_key };
+      (r.d.questions[0].figures || []).forEach(function (f) { if (f.src) { var im = new Image(); im.src = f.src; } });   // images in the browser cache
+    }).catch(function () {});                                             // no prefetch → the normal Refresh
+  }
+  function pwtHave(sid, mode, shownQid) {                                // the qids this screen can draw without the server
+    var h = shownQid ? [shownQid] : [], p = PWT.pre;
+    if (p && p.sid === sid && p.mode === mode && p.after === shownQid) h.push(p.qid);
+    return h;
+  }
+  /** a slim answer (d.same) → the full one from memory: the shown question or the prefetched next one (with its key). */
+  function pwtFromMem(sid, mode, d, shown) {
+    var qid = d.live.qid, p = PWT.pre, src = null, key = null;
+    if (shown && shown.questions && shown.questions[0] && shown.questions[0].qid === qid) { src = shown; key = (shown.keys || {})[qid]; }
+    else if (p && p.sid === sid && p.mode === mode && p.qid === qid) { src = p.d; key = p.key; PWT.fromPre = true; }
+    if (!src) return null;
+    var o = JSON.parse(JSON.stringify(src)); o.live = d.live; o.t = d.t;
+    o.questions[0].label = 'Q' + (d.live.no || ''); o.keys = {};
+    if (key) o.keys[qid] = key;
+    return o;
+  }
+  function pwtTimed(label) { if (PWT.t0) { PWT.last = { what: label, ms: Date.now() - PWT.t0, net: PWT.tNet || 0, pre: !!PWT.fromPre }; PWT.t0 = 0; PWT.fromPre = false; } }
 
   /* ---------------- Present ---------------- */
   function pwtPresentOpen(sid, who) {
@@ -556,7 +590,16 @@
     call('pwtLive', A.code, sid, 'present').then(function (d) { pwtPresentShow(sid, who, d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
   function pwtPresentShow(sid, who, d, again) {
-    var ui = { refresh: function () { pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }); } };
+    var ui = { refresh: function () { var G0 = X.goState && X.goState(), sq = G0 && G0.o && G0.o.present && G0.o.live ? G0.o.live.qid : '';
+      pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }, pwtHave(sid, 'present', sq)); } };
+    if (d.same) {                                                        // #126 the screen holds it: from memory (no question sent again)
+      var G1 = X.goState && X.goState();
+      if (G1 && G1.o && G1.o.present && G1.o.live && G1.o.live.session_id === sid && G1.o.live.qid === d.live.qid) { G1.o.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }
+      var full = pwtFromMem(sid, 'present', d, null);
+      if (!full) { call('pwtLive', A.code, sid, 'present', []).then(function (x) { pwtPresentShow(sid, who, x, true); }).catch(function (e) { toast(X.errMsg(e), 3500); }); return; }
+      var k0 = full.keys[d.live.qid]; full.keys = {};                    // Present: the key stays hidden (G.pre), never drawn before the press
+      d = full; d._preKey = k0;
+    }
     if (d.ended && !d._plain) {                                          // #119 (Minh): the session summary, the same page as Control / the student
       call('teacherResult', A.code, sid).then(function (res) { X.exitViewerQuiet && X.exitViewerQuiet(); X.renderResult(res); })
         .catch(function () { d._plain = true; pwtPresentShow(sid, who, d, again); });   // nothing answered: no summary → the plain line
@@ -572,8 +615,13 @@
       return;
     }
     var G = X.goState && X.goState();
-    if (again && G && G.o && G.o.present && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); return; }   // same question: the ink stays
-    X.goOver(d, { sid: 'pwt', qid: d.live.qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, present: true, liveUI: ui, back: pwtBack });
+    if (again && G && G.o && G.o.present && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }   // same question: the ink stays
+    var qid = d.live.qid, pk = d._preKey; delete d._preKey;
+    X.goOver(d, { sid: 'pwt', qid: qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, present: true, liveUI: ui, back: pwtBack });
+    pwtTimed(pk ? 'next-from-memory' : 'full');
+    // #126 the key of the question on screen: hidden in memory now, shown only by "Show answer"
+    X.goPreKey(qid, pk ? Promise.resolve(pk) : call('teacherKey', A.code, qid));
+    pwtPre(sid, 'present', qid);
   }
 
   /* ---------------- Control ---------------- */
@@ -589,10 +637,22 @@
   }
   function pcLoad() {
     var me = PC; if (!me) return;
-    pwtRead(me.sid, 'control', function (d) { if (PC === me) pcRender(d); }, { btn: '#pc-ref', at: '#pc-at' });
+    var sq = me.d && me.d.live && !me.d.ended && !me.d.waiting ? me.d.live.qid : '';
+    pwtRead(me.sid, 'control', function (d) {
+      if (PC !== me) return;
+      var slim = !!d.same;
+      if (d.same) {                                                      // #126 from memory: the shown question or the prefetched next one
+        var full = pwtFromMem(me.sid, 'control', d, me.d);
+        if (!full) { call('pwtLive', A.code, me.sid, 'control', []).then(function (x) { if (PC === me) pcRender(x); }).catch(function (e) { toast(X.errMsg(e), 3500); }); return; }
+        d = full;
+      }
+      var lab = PWT.fromPre ? 'next-from-memory' : slim ? 'same' : 'full';
+      pcRender(d); pwtTimed(lab);
+    }, { btn: '#pc-ref', at: '#pc-at' }, pwtHave(me.sid, 'control', sq));
   }
   function pcRender(d) {
     var L = d.live, me = PC; me.d = d; me.who = L.student;
+    if (!d.ended && !d.waiting && L.qid) pwtPre(me.sid, 'control', L.qid); else PWT.pre = null;   // #126 the next one, quietly
     var b = $('#pc-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
     var at = $('#pc-at'); at.classList.remove('gl-err'); at.textContent = pwtStamp(L);
     if (d.ended) {                                                       // ended (here or elsewhere): the normal result
@@ -665,7 +725,7 @@
     $$('[data-pclv]').forEach(function (x) { x.onchange = function () { pcLevel(x.getAttribute('data-pclv')); }; });
     var un = $('#pc-lvundo'); if (un) un.onclick = function () { pcLevel(me.undo.back, true); };
     var plan = function (i, spec) {
-      call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); if (PC === me) { L.upnext = r.upnext; $('#pc-up').innerHTML = pcUpHtml(L); pcBindUp(plan); } })
+      call('pwtPlanEdit', A.code, sid, i, spec).then(function (r) { if (r.note) toast(r.note, 3000); if (PC === me) { L.upnext = r.upnext; $('#pc-up').innerHTML = pcUpHtml(L); pcBindUp(plan); if (!d.waiting && L.qid) pwtPre(sid, 'control', L.qid); } })
         .catch(function (e) { toast(X.errMsg(e), 3000); if (PC === me) { $('#pc-up').innerHTML = pcUpHtml(L); pcBindUp(plan); } });
     };
     pcBindUp(plan);
@@ -1270,7 +1330,7 @@
     var brand = $('#t-brand'); if (brand) { brand.onclick = function () { showHome(); }; brand.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showHome(); } }; }   // #97 logo = home
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
   }
-  window.SMLT = { deep: function (dl) { pwtDeep(dl); }, side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
+  window.SMLT = { pwt: function () { return { pre: PWT.pre ? { after: PWT.pre.after, qid: PWT.pre.qid, mode: PWT.pre.mode, hasKey: !!PWT.pre.key } : null, last: PWT.last || null }; }, deep: function (dl) { pwtDeep(dl); }, side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
   if (window.SMLX) init();
 })();
 </script>

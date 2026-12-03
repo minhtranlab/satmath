@@ -75,7 +75,11 @@ console.log('[server]');
     let errs = 0; t.on('pageerror', () => errs++); s.on('pageerror', () => errs++);
     await H.login(s, E.url, SC); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check');
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="' + SC + '"]'); await t.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live');   // #118 Present
+    // a made-up CB explanation for every teacher key (the fixtures have none); #126 keys load before the press, so patch first
+    { const tk = G().ctx.teacherKey, gk = G().ctx.goKeys_, rat = '<p>Made-up explanation for the test.</p>';
+      G().ctx.teacherKey = function () { const r = tk.apply(this, arguments); r.rationale_html = rat; return r; };
+      G().ctx.goKeys_ = function () { const r = gk.apply(this, arguments); Object.keys(r).forEach(q => { r[q].rationale_html = rat; }); return r; }; }
+    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going.present #gl-ref');   // #118 Present
     const cur = () => { G().fresh(); return G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid; };
     const keyOf = q => String(G().ctx.keyList_(G().ctx.libQuestions_([q])[0])[0]);
     const tq = async () => t.evaluate(() => { const g = SMLX.goState && SMLX.goState(); return { qid: g && g.o && g.o.live && g.o.live.qid, at: (document.querySelector('#gl-at') || {}).textContent || '' }; });
@@ -106,10 +110,9 @@ console.log('[server]');
       await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
       await refresh(); x = await tq(); steps++; if (x.qid === q) follow++;
       if (k === 4) {                                                    // #118 Present: Show answer + CB explanation open: the drawer must not cover the strip
-        const tk = G().ctx.teacherKey; G().ctx.teacherKey = function () { const r = tk.apply(this, arguments); r.rationale_html = '<p>Made-up explanation for the test.</p>'; return r; };
-        await t.click('#go-show'); await t.waitForSelector('#go-rat'); await t.click('#go-rat'); await sleep(400); G().ctx.teacherKey = tk;
-        const cover = await t.evaluate(() => { const d = document.querySelector('#go-drawer').getBoundingClientRect(), s = document.querySelector('#go-strip').getBoundingClientRect(); return { db: Math.round(d.bottom), st: Math.round(s.top) }; });
-        check(cover.db <= cover.st, 'CB explanation open: the drawer ends at ' + cover.db + ' px, the strip starts at ' + cover.st + ' px (not covered)');
+        await t.click('#go-show'); await t.waitForSelector('#go-rat'); await t.click('#go-rat'); await sleep(400);
+        const cover = await t.evaluate(() => { const d = document.querySelector('#go-drawer').getBoundingClientRect(), s = document.querySelector('#fbar').getBoundingClientRect(); return { db: Math.round(d.bottom), st: Math.round(s.top) }; });
+        check(cover.db <= cover.st, 'CB explanation open: the drawer ends at ' + cover.db + ' px, the bottom bar (Refresh) starts at ' + cover.st + ' px (not covered)');
         await shot(t, 'pwt117_details_open_strip_free');
       }
       await s.click('#btn-pwt-next');

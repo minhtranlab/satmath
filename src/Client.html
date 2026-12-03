@@ -1154,6 +1154,26 @@
     '<tr><td>\\(\\tfrac{7}{9}\\)</td><td>7/9<br>.7777<br>.7778<br>0.777<br>0.778</td><td>0.77<br>.78<br>0.78</td></tr>' +
     '<tr><td>\\(-\\tfrac{2}{7}\\)</td><td>-2/7<br>-.2857<br>-0.285<br>-0.286</td><td>-.28<br>-0.29</td></tr></table>';
 
+  /* #126 the grid-in directions pane folds to the LEFT (a small tab with a chevron): folded = a thin strip, the question gets
+     the room. Student device: the choice is remembered (localStorage). Teacher Present: folded each time it opens. Teacher
+     Go over: remembered on that device, open by default. */
+  var SPRF = { present: true }, SPRF_KEY = { student: 'sml_spr_fold', teacher: 'sml_spr_fold_t' };
+  function sprCtx() { var sc = $('#scr-test'); return sc && sc.classList.contains('going') ? (sc.classList.contains('present') ? 'present' : 'teacher') : 'student'; }
+  function sprFoldGet() { var c = sprCtx(); if (c === 'present') return SPRF.present; try { return localStorage.getItem(SPRF_KEY[c]) === '1'; } catch (e) { return false; } }
+  function sprFoldSet(v) { var c = sprCtx(); if (c === 'present') SPRF.present = !!v; else { try { localStorage.setItem(SPRF_KEY[c], v ? '1' : '0'); } catch (e) {} } sprFoldApply(); }
+  function sprTabHtml() {
+    return '<button type="button" class="spr-tab" aria-expanded="true" aria-label="Fold the answer directions" title="Fold the answer directions">' +
+      '<svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<span class="spr-tab-l">How to enter your answer</span></button>';
+  }
+  function sprFoldApply() {
+    var sc = $('#scr-test'); if (!sc) return; var on = sprFoldGet();
+    sc.classList.toggle('spr-fold', on);
+    $$('.spr-tab', sc).forEach(function (b) { b.setAttribute('aria-expanded', on ? 'false' : 'true'); var t = on ? 'Show the answer directions' : 'Fold the answer directions'; b.setAttribute('aria-label', t); b.title = t; });
+    if (PEN.cvs.length) penSoon();
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.spr-tab'); if (!b) return; e.preventDefault(); sprFoldSet(!sprFoldGet()); });
+
   function buildQuestion(q, i, d) {
     var sprSplit = q.type === 'spr' && d.spr_layout === 'split';
     var split = (d.layout === 'split' && q.passage_html) || sprSplit;
@@ -1180,8 +1200,8 @@
       }).join('') + '</div>';
     }
     if (sprSplit) {
-      box.innerHTML = '<div class="q-pass spr-dir-pane">' + SPR_DIRECTIONS_HTML + '</div><div class="q-divider"></div><div class="q-side">' + head + body + ans + '</div>';
-      bindDivider(box);
+      box.innerHTML = '<div class="q-pass spr-dir-pane">' + sprTabHtml() + '<div class="spr-dir-body">' + SPR_DIRECTIONS_HTML + '</div></div><div class="q-divider"></div><div class="q-side">' + head + body + ans + '</div>';
+      bindDivider(box); sprFoldApply();
     } else if (split) {
       box.innerHTML = '<div class="q-pass q-text-pass">' + noWrapMath(q.passage_html) + '</div><div class="q-divider"></div><div class="q-side">' + head + body + ans + '</div>';
       bindDivider(box);
@@ -2260,7 +2280,7 @@
       return c;
     });
     A.goPend = null;
-    var G = { d: d, all: all, stu: stu, o: o, keys: {}, pre: d.keys || {}, shown: {}, rows: d.rows || o.rows || null, drawer: false, undo: null,
+    var G = { d: d, all: all, stu: stu, o: o, keys: {}, pre: d.keys || {}, preP: {}, shown: {}, rows: d.rows || o.rows || null, drawer: false, undo: null,
               filter: typeof o.wrongOnly === 'boolean', wrong: o.wrongOnly === true };
     if (G.wrong && (!all.some(function (q) { return stu[q.qid].wrong; }) || (o.qid && stu[o.qid] && stu[o.qid].wrong === false))) G.wrong = false;
     if (!G.rows && o.side && o.side.rows) o.side.rows().then(function (r) { if (!G.rows) { G.rows = r || []; goRefresh(); } }).catch(function () {});   // #66 preload: Student's answer at once
@@ -2279,6 +2299,9 @@
     VW.go = G; PEN.qid = null;
     $('#scr-test').classList.add('going');
     $('#scr-test').classList.toggle('present', !!G.o.present);          // #119 Present: no Mark for Review / ABC / Question n of n / Back / Next
+    if (G.o.present && A.st) { A.st.zoom = presZoomGet(); applyZoom(); }   // #126 the Present zoom of this device
+    if (G.o.present && SPRF.sid !== G.o.notesKey) { SPRF.present = true; SPRF.sid = G.o.notesKey; }   // #126 a Present session opens with the grid-in directions folded (kept while it runs)
+    sprFoldApply();
     notesSync();
     $('#fb-name').textContent = G.o.who || '';
     $('#btn-view-back').textContent = G.o.backLabel || 'Back';
@@ -2316,7 +2339,8 @@
     $('#fb-go').innerHTML = (s1 ? '<span class="go-time">Time ' + bdgT(s1.badge, s1.time_s, s1.norm_s, s1.total_s, s1.away_s) + '</span>' : '') +
       (LIVE ? '' : '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>') +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.key.join(' or ')) + '</b></span>' + (k.rationale_html ? '<button type="button" class="hz-link" id="go-rat">CB explanation</button>' : '')
-         : '<button type="button" class="btn-blue" id="go-show">Show answer</button>');
+         : '<button type="button" class="btn-blue" id="go-show">Show answer</button>') +
+      (LIVE && PRES ? pwtFoot(LIVE) : '');                                // #126 Present: zoom + Refresh + "Q<n> · updated" in the bottom bar
     // the strip above the bottom bar: what the student(s) entered (after "Student's answer")
     var box = qBox(q.qid), who = sh ? goWho(G, q) : null, picks = {};
     var strip = '';
@@ -2331,7 +2355,7 @@
           ' · ' + bdgT(s.badge, s.time_s, s.norm_s, s.total_s, s.away_s) + (s.badge ? ' ' + (s.badge === 'S' ? 'slow' : 'rushed') : '') + (s.away_s ? ' · left the window ' + durStr(s.away_s) : '') + '</span>';
       }).join('');
     }
-    if (LIVE) strip = pwtStrip(LIVE);
+    if (LIVE && !PRES) strip = pwtStrip(LIVE);
     $('#go-strip').innerHTML = strip ? strip + foldBtn('strip') : '';    // #114 fold the Live / answers strip too
     foldApply();
     if (box) {
@@ -2349,14 +2373,17 @@
     var gd = $('#go-det'); if (gd) gd.onclick = function () { goDrawer(!G.drawer); };
     if (!PRES) { goMkBind(G, q); goAskBind(G, q); }
     if (LIVE) pwtStripBind(G);
+    if (LIVE && PRES) presZoomBind();
     if ($('#go-stu')) $('#go-stu').onclick = function () {
       G.shown[q.qid] = !G.shown[q.qid];
       if (G.shown[q.qid] && !G.rows && G.o.side) G.o.side.rows().then(function (r) { G.rows = r || []; goRefresh(); }).catch(function (e) { G.rows = []; toast(errMsg(e)); goRefresh(); });
       goBar(q);
     };
     var sb = $('#go-show'); if (sb) sb.onclick = function () {
-      if (G.pre[q.qid]) { G.keys[q.qid] = G.pre[q.qid]; goRefresh(); return; }   // #62: loaded with the set (teacher only) → at once
+      if (G.pre[q.qid]) { G.keys[q.qid] = G.pre[q.qid]; G.tShow = 0; goRefresh(); return; }   // #62 / #126: already loaded (teacher only) → at once
       sb.disabled = true; sb.textContent = 'Loading…';
+      var t0 = Date.now();
+      if (G.preP[q.qid]) { G.preP[q.qid].then(function (r) { if (r) { G.keys[q.qid] = r; G.tShow = Date.now() - t0; goRefresh(); } else { sb.disabled = false; sb.textContent = 'Show answer'; sb.click(); } }); return; }   // still on its way
       call('teacherKey', A.code, q.qid).then(function (r) { G.keys[q.qid] = r; goRefresh(); }).catch(function (e) { sb.disabled = false; sb.textContent = 'Show answer'; toast(errMsg(e)); });
     };
     var rb = $('#go-rat'); if (rb) rb.onclick = function () { goDrawer(true, true); };
@@ -2385,6 +2412,31 @@
   function pwtStrip(L) {
     return '<div class="gl-row" id="go-live"><span class="gl-btns"><button type="button" class="btn-outline" id="gl-ref">Refresh</button></span>' +
       '<span class="muted gl-at" id="gl-at">' + (L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></div>';   // #117 which question + when
+  }
+  /** #126 Present's bottom bar (one bar less: no Q bar on top, no strip): A− / A+ · Refresh · "Q<n> · updated hh:mm:ss". */
+  function pwtFoot(L) {
+    return '<span class="pres-r"><span class="pres-z" role="group" aria-label="Text size"><button type="button" class="btn-outline pz" id="pz-out" aria-label="Smaller text" title="Smaller text">A−</button>' +
+      '<button type="button" class="btn-outline pz" id="pz-in" aria-label="Bigger text" title="Bigger text">A+</button></span>' +
+      '<button type="button" class="btn-outline" id="gl-ref">Refresh</button>' +
+      '<span class="muted gl-at" id="gl-at">' + (L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></span>';
+  }
+  /* #126 Present zoom: A− / A+ change the question's size (the same zoom as More → Zoom, 80–200 %). The pen ink is stored with
+     the zoom it was drawn at and redrawn to scale, so it stays on the same spot. Remembered on this device. */
+  var PZ_KEY = 'sml_present_zoom';
+  function presZoomGet() { try { var z = Number(localStorage.getItem(PZ_KEY)); return z >= 0.8 && z <= 2 ? z : 1; } catch (e) { return 1; } }
+  function presZoom(z) {
+    if (!A.st) return; A.st.zoom = Math.round(Math.max(0.8, Math.min(2, z)) * 10) / 10; applyZoom();
+    try { localStorage.setItem(PZ_KEY, String(A.st.zoom)); } catch (e) {}
+  }
+  function presZoomBind() {
+    var a = $('#pz-out'), b = $('#pz-in'), z = (A.st && A.st.zoom) || 1;
+    if (a) { a.disabled = z <= 0.8; a.onclick = function () { presZoom(((A.st && A.st.zoom) || 1) - 0.1); presZoomBind(); }; }
+    if (b) { b.disabled = z >= 2; b.onclick = function () { presZoom(((A.st && A.st.zoom) || 1) + 0.1); presZoomBind(); }; }
+  }
+  /** #126 a key loaded in the background (teacher screens) — kept hidden until "Show answer". */
+  function goPreKey(qid, p) {
+    var G = VW && VW.go; if (!G || !qid) return;
+    G.preP[qid] = Promise.resolve(p).then(function (r) { if (r && r.key && VW && VW.go === G) G.pre[qid] = r; return r && r.key ? r : null; }).catch(function () { return null; });
   }
   function pwtStripBind(G) {
     var ui = G.o.liveUI || {};
@@ -2603,7 +2655,20 @@
     });
     penDraw();
   }
-  function penPts(s) { var k = penZ() / (s.z || 1); return s.pts.map(function (q) { return [q[0] * k, q[1] * k]; }); }   // canvas coordinates
+  /** #126 where the question sits on a canvas (canvas px): on the one full-width canvas the centred question column moves
+   *  when the zoom changes, so ink is kept relative to it; on split panes the pane's own top-left (0, 0). */
+  function penAnchor(pane) {
+    if (PEN.cvs.length !== 1) return { x: 0, y: 0 };
+    var c = PEN.cvs[0], q = curQ(), b = q && qBox(q.qid); if (!c || !b) return { x: 0, y: 0 };
+    var cr = c.getBoundingClientRect(), br = b.getBoundingClientRect(), k = cr.width ? c.width / (window.devicePixelRatio || 1) / cr.width : 1;
+    return { x: (br.left - cr.left) * k, y: (br.top - cr.top) * k };
+  }
+  function penPts(s) {                                                   // canvas coordinates
+    var k = penZ() / (s.z || 1);
+    if (s.ax === undefined) return s.pts.map(function (q) { return [q[0] * k, q[1] * k]; });
+    var a = penAnchor(s.pane);                                           // #126 scaled around the question, so the ink follows a zoom
+    return s.pts.map(function (q) { return [a.x + (q[0] - s.ax) * k, a.y + (q[1] - s.ay) * k]; });
+  }
   function penBox(list) {
     var b = null;
     list.forEach(function (s) { penPts(s).forEach(function (q) {
@@ -2677,7 +2742,8 @@
         PEN.sel = []; PEN.lasso = [p]; PEN.lp = pane; cur = { lasso: true }; penDraw(); return;
       }
       penSnap(); PEN.sel = [];
-      cur = { c: PEN.color, w: PEN.w, pane: pane, z: penZ(), pts: [p] }; PEN.strokes = PEN.strokes.concat([cur]); penDraw();
+      var an = penAnchor(pane);
+      cur = { c: PEN.color, w: PEN.w, pane: pane, z: penZ(), ax: an.x, ay: an.y, pts: [p] }; PEN.strokes = PEN.strokes.concat([cur]); penDraw();
     });
     c.addEventListener('pointermove', function (e) {
       if (!cur) return; e.preventDefault();
@@ -3079,7 +3145,7 @@
     }
     try { hideCalc(true); } catch (e) {}
     $('#ref-panel').classList.remove('on'); closePops(); hideHlToolbar();
-    if (A.st) A.viewZoom = A.st.zoom;
+    if (A.st && !$('#scr-test').classList.contains('present')) A.viewZoom = A.st.zoom;   // #126 the Present zoom stays with Present
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going', 'present');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
@@ -3127,7 +3193,7 @@
     // the teacher page (TeacherPage.html) uses these helpers of the student client
     window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
-                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh,   // #110 Live
+                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey,   // #110 Live
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';

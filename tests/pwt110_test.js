@@ -123,7 +123,7 @@ console.log('[server]');
     check(new RegExp(key).test(await t.$eval('#pc-key .go-key', e => e.innerText)), 'Control: the key (teacher only)');
     const p2 = (await E.newPage('ipad')).page;
     await H.login(p2, E.url, T); await p2.waitForSelector('[data-prof="FX-T01"]'); await p2.$eval('[data-prof="FX-T01"]', e => e.click());
-    await p2.waitForSelector('#t-p-pres'); await p2.click('#t-p-pres'); await p2.waitForSelector('#scr-test.going #go-live'); await waitMath(p2);
+    await p2.waitForSelector('#t-p-pres'); await p2.click('#t-p-pres'); await p2.waitForSelector('#scr-test.going.present #gl-ref'); await waitMath(p2);
     check(!(await p2.$('#go-stu')) && !!(await p2.$('#go-show')) && !(await p2.$('.go-key')), 'Present: Show answer, no key on screen, no "Student\'s answer"');
     await p2.click('#go-show'); await p2.waitForSelector('.go-key');
     check(new RegExp(key).test(await p2.$eval('.go-key', e => e.innerText)), 'Present: Show answer → the key');

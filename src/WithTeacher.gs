@@ -287,14 +287,20 @@ function pwtNextSame_(t, s, qid) {
 }
 /** #123 Student, while working on the open question: the planned NEXT question (Assign next, else Up next #1), CONTENT ONLY —
  *  stem, choices, figures, grid-in flag. No key, no explanation, no write, no lock (read-only, once per question). */
+/** #123/#126 The question the student's next Next will open (read-only, not saved): "Assign next" first, else Up next #1 —
+ *  exactly as pwtCurrent_ (a level change drops stale slots). '' when none. */
+function pwtPlannedNext_(t, s) {
+  var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
+  var nx = clean_(t.next_qid);
+  if (nx && !used[nx] && libQuestions_([nx]).length) return nx;
+  var plan = pwtPlanFill_(t, s, pwtPlanOf_(t));
+  return plan.length ? String(plan[0].qid) : '';
+}
 function pwtPeek(code, sid, afterQid) {
   var T0 = Date.now(), x = pwtStudent_(code, sid), t = x.t, s = x.s;
   if (String(t.status) !== 'live') return { ok: false };
   var cur = clean_(t.current_qid); if (!cur || (afterQid && String(afterQid) !== cur)) return { ok: false };
-  var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
-  var nx = clean_(t.next_qid), qid = '';
-  if (nx && !used[nx] && libQuestions_([nx]).length) qid = nx;                // "Assign next" first (as pwtCurrent_)
-  if (!qid) { var plan = pwtPlanFill_(t, s, pwtPlanOf_(t)); if (plan.length) qid = plan[0].qid; }   // exactly as pwtCurrent_ (a level change drops stale slots) — not saved
+  var qid = pwtPlannedNext_(t, s);
   if (!qid) return { ok: false };
   var q = libQuestions_([qid])[0]; if (!q) return { ok: false };
   var o = clientQuestion_(JSON.parse(JSON.stringify(q)), true), no = setQids_(s).length + 1;
@@ -316,7 +322,8 @@ function pwtTyping(code, sid, qid, value, out) {
  *    current choice — and nothing else: no key (Show answer = teacherKey, on press), no status, no plan, no level.
  *  mode 'control' (default; the teacher's phone): status, the key + CB explanation, Up next, the level boxes (meta),
  *    the question, the token for "Open Present". */
-function pwtLive(code, sid, mode) {
+function pwtLive(code, sid, mode, have) {
+  var T0 = Date.now();
   requireTeacher_(code);
   var present = mode === 'present';
   var t = pwtFind_(sid); if (!t) throw new Error('SESSION: This session was not found.');
@@ -340,8 +347,13 @@ function pwtLive(code, sid, mode) {
     if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
   }
   if (!qid) return { ok: true, live: info, waiting: true };
-  var d = goOverData(code, [qid]);
-  var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; info.no = q.display_no; }
+  // #126 the screen already holds this question (shown, or prefetched as the next one): no question again — live info only
+  var same = (have || []).map(String).indexOf(qid) >= 0, d;
+  if (same) { d = { ok: true, same: true }; info.no = setQids_(s).indexOf(qid) + 1; }
+  else {
+    d = goOverData(code, [qid]);
+    var q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0]; if (q) { d.questions[0].label = 'Q' + q.display_no; info.no = q.display_no; }
+  }
   var r = rows.filter(function (x) { return String(x.qid) === qid; })[0];
   info.qid = qid;
   info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
@@ -350,14 +362,31 @@ function pwtLive(code, sid, mode) {
   var cache = null; try { cache = CacheService.getScriptCache(); } catch (e) {}
   try { var ty = cache && JSON.parse(cache.get('pwt_typing_' + String(sid)) || 'null'); if (ty && ty.qid === qid) { info.typing = ty.v; info.out = ty.x || ''; info.typing_s = Math.round((Date.now() - ty.at) / 1000); } } catch (e) {}
   if (present) {                                                     // #118 the shared screen: no key, no level, no code
-    d.keys = {}; d.questions[0].meta = null; d.questions[0].code = '';
+    if (!same) { d.keys = {}; d.questions[0].meta = null; d.questions[0].code = ''; }
   } else {
-    info.code = d.questions[0].code || '';
+    info.code = same ? clean_((questionRows_().filter(function (r) { return String(r.qid) === qid; })[0] || {}).code) : d.questions[0].code || '';
     try { var at = cache && JSON.parse(cache.get('pwt_qat_' + String(sid)) || 'null'); if (at && at.qid === qid) info.q_sec = Math.max(0, Math.round((Date.now() - at.at) / 1000)); } catch (e) {}
     info.hint_html = '';                                             // #118 a place for a hint (Verbal later); Math has none
   }
-  d.live = info;
+  d.live = info; d.t = Date.now() - T0;
   return d;
+}
+/** #126 Teacher screens (Present / Control), right after a Refresh: the question the student's next Next will open, read
+ *  only — so a later Refresh that finds the student there shows it from memory at once (pwtLive with `have`, server wins).
+ *  Teacher only: the key + CB explanation come with it, kept hidden in memory (Present shows nothing before Show answer). */
+function pwtLiveNext(code, sid, mode, afterQid) {
+  var T0 = Date.now();
+  requireTeacher_(code);
+  var t = pwtFind_(sid); if (!t || String(t.status) !== 'live') return { ok: false };
+  var s = findSet_(sid), cur = clean_(t.current_qid);
+  if (!cur || (afterQid && String(afterQid) !== cur)) return { ok: false };
+  var qid = pwtPlannedNext_(t, s); if (!qid) return { ok: false };
+  var d = goOverData(code, [qid]), no = setQids_(s).length + 1;
+  d.questions[0].label = 'Q' + no;
+  var key = d.keys[qid] || null;
+  if (mode === 'present') { d.questions[0].meta = null; d.questions[0].code = ''; }
+  d.keys = {};                                                          // the key rides apart (pre_key): the screen keeps it hidden
+  return { ok: true, after: cur, qid: qid, no: no, d: d, pre_key: key, t: Date.now() - T0 };
 }
 /** #118 "Open Present": a short token for the link (…/#present=<token>), never the session id (it holds the student's code)
  *  and never the teacher code; the teacher signs in on that tab, then the app finds the live session with this token. */

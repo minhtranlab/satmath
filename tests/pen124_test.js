@@ -89,7 +89,7 @@ const ORDER = ['Pen', 'Eraser', 'Select', 'Delete', 'Undo', 'Redo', 'Clear drawi
     await shot(s, 'pen124_student_pwt');
     const t = (await E.newPage('ipad')).page; t.on('pageerror', () => errs++);
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="' + SC + '"]'); await t.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live'); await sleep(300);
+    await t.waitForSelector('#t-p-pres'); await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going.present #gl-ref'); await sleep(300);
     await t.click('#tool-pen'); await sleep(150);
     const pb = await t.$$eval('#pen-bar .pb-i', bs => bs.map(b => b.getAttribute('aria-label')));
     check(JSON.stringify(pb) === JSON.stringify(ORDER), 'Present: the same icon bar');

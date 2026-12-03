@@ -103,7 +103,7 @@ console.log('[server]');
     // teacher Live
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
     await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-pres');
-    await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live'); await waitMath(t);
+    await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going.present #gl-ref'); await waitMath(t);
     const noKey = async () => t.evaluate(() => !document.querySelector('#scr-test .rv-key') && !document.querySelector('.go-key') && !document.querySelector('.gd-rat') && !/Correct answer|explanation/i.test(document.querySelector('#scr-test').innerText.replace(/CB explanation/, '')));
     check(await noKey(), 'Present before "Show answer": no key, no right-choice mark, no explanation (screen share safe)');
     check(!(await t.$('#go-det')) && !(await t.$('#view-bar .go-lv')) && !(await t.$('#gl-skip')) && !(await t.$('#gl-asg')) && !(await t.$('#gl-end')) && !!(await t.$('#go-show')), 'Present: no Details / level boxes / Skip / Assign next / End — only the teacher\'s own "Show answer" + Refresh');
@@ -115,20 +115,11 @@ console.log('[server]');
     await sleep(3500);
     const sCalls1 = E.st.rpcLog.filter(r => /^pwt(Open|Next|Check|Status|Typing)$/.test(r.fn)).length;
     check(sCalls1 === sCalls0 && !(await s.$('.go-key')) && !(await s.$('#scr-test .rv-key')) && !(await s.$('#pwt-key')), 'nothing reaches the student (no call, no key, no mark on the iPad)');
-    // folds: top bar + Live strip
+    // #126 Present has no top Q bar and no strip any more (Refresh + "Q<n> · updated" sit in the bottom bar); the fold stays in normal Go over
     const hOf = async sel => t.$eval(sel, e => Math.round(e.getBoundingClientRect().height));
-    const hTop0 = await hOf('#view-bar'), hStrip0 = await hOf('#go-strip');
-    await t.click('#view-bar .fold-btn'); await t.click('#go-strip .fold-btn'); await sleep(200);
-    const hTop1 = await hOf('#view-bar'), hStrip1 = await hOf('#go-strip');
-    check(hTop1 <= 24 && hStrip1 <= 24 && hTop0 > 40 && hStrip0 > 40, 'fold → one thin line each: top bar ' + hTop0 + ' → ' + hTop1 + ' px, Live strip ' + hStrip0 + ' → ' + hStrip1 + ' px');
+    check(await hOf('#view-bar') === 0 && await hOf('#go-strip') === 0 && !!(await t.$('#fbar #gl-ref')) && /updated/.test(await t.$eval('#fbar #gl-at', e => e.textContent)), '#126 Present: no top Q bar, no strip — Refresh + "Q<n> · updated" in the bottom bar');
     const qh0 = await hOf('#tmain'); check(qh0 > 0, 'the question gets the space (' + qh0 + ' px tall)');
     await shot(t, 'teacher_present_folded');
-    await t.reload(); await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
-    await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-pres');
-    await t.click('#t-p-pres'); await t.waitForSelector('#scr-test.going #go-live', { state: 'attached' }); await sleep(200);
-    check(await t.$eval('#scr-test', e => e.classList.contains('fold-top') && e.classList.contains('fold-strip')), 'remembered on this device (after a reload: still folded)');
-    await t.click('#view-bar .fold-btn'); await t.click('#go-strip .fold-btn'); await sleep(200);
-    check(await hOf('#view-bar') > 40 && await hOf('#go-strip') > 40 && await t.$eval('#view-bar .fold-btn', e => e.getAttribute('aria-expanded')) === 'true', 'pressed again → open');
     // Skip — key problem
     const c = (await E.newPage('phone')).page;                                   // #118 Control on the teacher's phone
     await H.login(c, E.url, T); await c.waitForSelector('[data-prof="FX-T01"]'); await c.$eval('[data-prof="FX-T01"]', e => e.click());

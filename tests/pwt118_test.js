@@ -76,7 +76,7 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     if (mcq) { await s.click('#scr-test .q.on .ch-row[data-l="' + other + '"] .ch'); await sleep(1400); }   // what the student has on screen now (typing cache)
     // Present on the iPad (class screen → Present)
     await H.login(pr, E.url, T); await pr.waitForSelector('[data-prof="' + SC + '"]'); await pr.$eval('[data-prof="' + SC + '"]', e => e.click());
-    await pr.waitForSelector('#t-p-pres'); await pr.click('#t-p-pres'); await pr.waitForSelector('#scr-test.going #go-live'); await waitMath(pr); await sleep(300);
+    await pr.waitForSelector('#t-p-pres'); await pr.click('#t-p-pres'); await pr.waitForSelector('#scr-test.going.present #gl-ref'); await waitMath(pr); await sleep(300);
     const presDom = await pr.evaluate(() => ({ txt: document.querySelector('#scr-test').innerText, key: !!document.querySelector('.go-key, #scr-test .rv-key'), det: !!document.querySelector('#go-det'), lv: !!document.querySelector('#view-bar .go-lv'),
       btns: ['#gl-skip', '#gl-asg', '#gl-end', '#gl-up', '#pc-asg'].filter(s => document.querySelector(s)), title: document.querySelector('#tb-title').textContent, bar: document.querySelector('#view-bar').innerText }));
     check(!presDom.key && !presDom.det && !presDom.lv && !presDom.btns.length && /Present/.test(presDom.title) && !/Correct answer|First try|Up next|Tries:/.test(presDom.txt), 'Present: no key, no Details, no level boxes, no status, no Up next / Skip / End');
@@ -127,7 +127,7 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     await np.goto(E.url + '?go=present&ts=' + m[1]); await np.waitForSelector('#login-code');
     check(!(await np.$('#scr-test.going')), 'the new tab asks for the sign-in first');
     await np.fill('#login-code', T); await np.click('#login-btn');
-    await np.waitForSelector('#scr-test.going #go-live', { timeout: 15000 }); await waitMath(np);
+    await np.waitForSelector('#scr-test.going.present #gl-ref', { timeout: 15000 }); await waitMath(np);
     check(/Present/.test(await np.$eval('#tb-title', e => e.textContent)) && /^Q1/.test((await np.$eval('#view-bar', e => e.innerText)).trim()) && !(await np.$('.go-key')), 'after the teacher signs in there: Present of this session (Q1, no key)');
     // ink: kept on a same-question Refresh, a new question starts clean
     await pr.click('#go-show').catch(() => {});                       // hide the answer again (toggle not needed: same page)
