@@ -40,7 +40,8 @@ function perfRun_() {
   _perfAllowInactive = true;
   var raw = function (name, fn) { resetMemo_(); var a = Date.now(), x = ''; try { x = fn(); } catch (e) { x = 'error'; } steps.push({ name: name, ms: Date.now() - a, info: x }); };
   raw('open the Sheet (first read of a tab)', function () { _ss = null; readTableSheet_('Settings'); return ''; });
-  PERF_TABS_.forEach(function (tab) { raw('read tab ' + tab, function () { try { return readTableSheet_(tab).rows.length; } catch (e) { return 'missing'; } }); });
+  var kb = {};
+  PERF_TABS_.concat(['Teacher_Sessions']).forEach(function (tab) { raw('read tab ' + tab, function () { try { var t = readTableSheet_(tab); tabSnapPut_(tab, t, 'x', {}); kb[tab] = Math.round((_snapBytes[tab] || 0) / 1024); return t.rows.length + ' rows · ' + kb[tab] + ' KB'; } catch (e) { return 'missing'; } }); });   // #127 snapshot size per tab
   var S = getSettings_(), tc = String(S.teacher_code || '');
   var students = readTableRaw_('Students').rows.filter(function (r) { return /^TEST-/.test(normCode_(r.student_code)); });
   var sc = students.length ? normCode_(students[0].student_code) : '';
@@ -70,7 +71,7 @@ function perfRun_() {
   }
   _perfAllowInactive = false;
   tabFromCache_ = o1; readTableSheet_ = o2; libBatch_ = o3; preloadTabs_ = o4;
-  return JSON.stringify({ ok: true, version: APP_VERSION, at: nowIso_(), teacher: !!tc, total_ms: Date.now() - t0, steps: steps });
+  return JSON.stringify({ ok: true, version: APP_VERSION, at: nowIso_(), teacher: !!tc, total_ms: Date.now() - t0, snapshot_kb: kb, steps: steps });
 }
 /** readTable_ without the memo or the snapshot (perf counts real reads). */
 function readTableRaw_(name) { return readTableSheet_(name); }

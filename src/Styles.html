@@ -1240,5 +1240,35 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
   #scr-test.spr-fold .spr-tab svg { transform: rotate(-90deg); }
   #scr-test.spr-fold .spr-tab .spr-tab-l { writing-mode: horizontal-tb; }
 }
+
+/* #127 Snapshot (go-over, Present, the student's Practise with teacher) + tap-to-zoom figures (copied from Math Gym) */
+.snap-only { display: none !important; }
+#scr-test.going .snap-only, #scr-test.pwt .snap-only { display: flex !important; }
+.snapcover { position: fixed; inset: 0; z-index: 90; background: rgba(25,28,38,.45); display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
+.snapcover.on { display: flex; }
+.snapbox { background: #fff; border-radius: 16px; padding: 14px 16px; max-width: 900px; width: 100%; }
+.snap-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.snap-bar b { margin-right: auto; font-size: 17px; }
+.snap-bar .snap-dl { text-decoration: none; padding: 8px 16px; }
+.snap-tip { margin: 8px 0 0; font-size: 14px; }
+.snapbox img { width: 100%; border: 1px solid var(--line-2, #d6d9e0); border-radius: 8px; margin-top: 8px; -webkit-touch-callout: default; }
+.snapping .fz-btn, .snapping .spr-tab { visibility: hidden; }
+.q-figin { position: relative; display: inline-block; max-width: 100%; }
+.q-fig img { cursor: zoom-in; }
+.ch .q-fig img { cursor: inherit; }
+.fz-btn { position: absolute; top: 4px; right: 4px; z-index: 31; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: rgba(255,255,255,.92);
+  border: 1.5px solid #cfd4df; color: var(--ink, #1b2230); cursor: zoom-in; }
+.fz-btn svg { width: 18px; height: 18px; pointer-events: none; }
+.figz { position: fixed; inset: 0; z-index: 95; background: rgba(255,255,255,.98); display: none; }
+.figz.on { display: block; }
+.figz-st { position: absolute; inset: 56px 0 30px; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+.figz-st img { max-width: 96vw; max-height: calc(100vh - 100px); transform-origin: center center; will-change: transform; user-select: none; -webkit-user-drag: none; }
+.figz-x { position: absolute; top: 8px; right: 10px; width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid #cfd4df; background: #fff; font: 400 28px/1 "Noto Sans", system-ui, sans-serif; color: var(--ink, #1b2230); cursor: pointer; z-index: 1; }
+.figz-tip { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; font: 13px "Noto Sans", system-ui, sans-serif; color: var(--muted, #667); }
+body.figz-open { overflow: hidden; }
+
+/* #127 the closed Details drawer sits off the right edge: clip it so it does not widen the page (on the iPad the layout grew to
+   ~1640 px and full-screen boxes — Snapshot, figure zoom — were pushed right) */
+#scr-test.going { overflow-x: clip; }
 </style>
 

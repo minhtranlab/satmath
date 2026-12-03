@@ -182,19 +182,21 @@ function createGas(appDir, tabs, opts = {}) {
       }
     },
     ContentService: { MimeType: { TEXT: 'TEXT' }, createTextOutput: t => ({ setMimeType() { return this; }, getContent: () => t }) },
-    Utilities: { formatDate: fmtDate, base64Encode: b => Buffer.from(b).toString('base64'), DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
+    Utilities: { sleep: ms => { SLEPT.push(ms); }, formatDate: fmtDate, base64Encode: b => Buffer.from(b).toString('base64'), DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
       computeDigest: (alg, str) => Array.from(require('crypto').createHash(alg).update(String(str), 'utf8').digest()).map(v => v > 127 ? v - 256 : v) },
     Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh', getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@x' }) },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
     HtmlService: { XFrameOptionsMode: { DEFAULT: 0, ALLOWALL: 1 } }
   };
   const driveState = { denied: false }; // true = DriveApp throws like in a simple trigger (no authorization)
-  const store = new Map(), cstats = { gets: 0, puts: 0 }, dstats = { reads: 0 };
+  const SLEPT = [];
+  const store = new Map(), cstats = { gets: 0, puts: 0, putAlls: 0, bytes: 0 }, dstats = { reads: 0 };
+  const resetCall = () => { ['_wroteTabs', '_snapPend', '_dirtyTabs'].forEach(k => { if (k in ctx) ctx[k] = {}; }); ['_preRef', '_epoch'].forEach(k => { if (k in ctx) ctx[k] = null; }); };   // #127 per-execution state
   const cache = {
     get(k) { cstats.gets++; return store.has(k) ? store.get(k) : null; },
     getAll(ks) { cstats.gets++; const o = {}; ks.forEach(k => { if (store.has(k)) o[k] = store.get(k); }); return o; },
-    put(k, v) { if (String(v).length > 100000) throw new Error('Cache value too large'); cstats.puts++; store.set(k, String(v)); },
-    putAll(o) { Object.keys(o).forEach(k => cache.put(k, o[k])); },
+    put(k, v) { if (String(v).length > 100000) throw new Error('Cache value too large'); cstats.puts++; cstats.bytes += String(v).length; store.set(k, String(v)); },
+    putAll(o) { cstats.putAlls++; Object.keys(o).forEach(k => { const v = String(o[k]); if (v.length > 100000) throw new Error('Cache value too large'); cstats.allKeys = (cstats.allKeys || 0) + 1; cstats.bytes += v.length; store.set(k, v); }); },
     remove(k) { store.delete(k); }
   };
   const iter = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
@@ -212,11 +214,11 @@ function createGas(appDir, tabs, opts = {}) {
   const files = fs.readdirSync(appDir).filter(f => /\.gs$/.test(f)).sort().map(f => path.join(appDir, f));
   files.forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   return {
-    ctx, sheets, order, cache: store, cstats, dstats, drive: driveState,
+    ctx, sheets, order, cache: store, cstats, dstats, drive: driveState, slept: SLEPT,
     calls() { return CALLS; }, resetCalls() { CALLS = 0; },
     admin(fn) { return ctx[fn + '_'](); },
-    call(fn, args) { if (typeof ctx[fn] !== 'function' || fn.endsWith('_')) throw new Error('No such server function: ' + fn); ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; return ctx[fn](...args); },   // one call = one fresh execution
-    fresh() { ['_settings', '_qrows', '_batchLive', '_skillIdx', '_libIdx', '_timeNorms', '_ss', '_plForms', '_skProf', '_ovr', '_plItems', '_asgTitle', '_modTab'].forEach(k => { if (k in ctx) ctx[k] = null; }); ctx._batch = {}; ctx._setQ = {}; ctx._plLatest = {}; ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; for (const k of [...store.keys()]) if (/^sml[vth]_/.test(k)) store.delete(k); }, // = a new Apps Script execution
+    call(fn, args) { if (typeof ctx[fn] !== 'function' || fn.endsWith('_')) throw new Error('No such server function: ' + fn); ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; resetCall(); return ctx[fn](...args); },   // one call = one fresh execution
+    fresh() { ['_settings', '_qrows', '_batchLive', '_skillIdx', '_libIdx', '_timeNorms', '_ss', '_plForms', '_skProf', '_ovr', '_plItems', '_asgTitle', '_modTab'].forEach(k => { if (k in ctx) ctx[k] = null; }); ctx._batch = {}; ctx._setQ = {}; ctx._plLatest = {}; ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; resetCall(); for (const k of [...store.keys()]) if (/^sml[vthc]_/.test(k)) store.delete(k); }, // = a new Apps Script execution
     shift(ms) { SHIFT += ms; }, resetShift() { SHIFT = 0; },
     table(name) { const k = Object.keys(sheets).find(x => sheets[x].name === name); const rows = sheets[k].rows; const h = rows[0]; return rows.slice(1).filter(r => r.some(v => v !== '')).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : shown(r[i])]))); }
   };

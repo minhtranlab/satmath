@@ -1120,12 +1120,14 @@
       qlist(p).forEach(function (q) { applyHighlights(q.qid); refreshQ(q.qid); });
     });
   }
-  function figHtml(f) {
+  function figHtml(f, inChoice) {
     var w = f.width ? ' style="width:' + Number(f.width) + 'px"' : '';
     var src = f.src || (A.figs && A.figs[f.fid]) || '';
-    return '<div class="q-fig"><img' + (src ? ' src="' + src + '"' : '') + ' data-fid="' + esc(f.fid || '') + '" alt="' + esc(f.alt) + '"' + w + '>' +
+    return '<div class="q-fig"><span class="q-figin"><img' + (src ? ' src="' + src + '"' : '') + ' data-fid="' + esc(f.fid || '') + '" alt="' + esc(f.alt) + '"' + w + '>' +
+      (inChoice === true ? '' : '<span class="fz-btn" role="button" tabindex="0" aria-label="Zoom the figure" title="Zoom the figure">' + FZ_ICON + '</span>') + '</span>' +   // #127 above the pen layer
       (f.caption ? '<div class="q-cap">' + esc(f.caption) + '</div>' : '') + '</div>';
   }
+  var FZ_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M15 15l5.5 5.5M8 10.5h5M10.5 8v5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
   /** Figures not sent with the set (spec v1.1 §6.1): fetched in the background, then put into their <img>. */
   function loadFigures() {
     if (A.view) return;
@@ -1174,6 +1176,101 @@
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.spr-tab'); if (!b) return; e.preventDefault(); sprFoldSet(!sprFoldGet()); });
 
+  /* #127 (copied from Math Gym v0.16.0 #68) tap a figure → full screen; pinch / wheel / double-tap to zoom, drag to move; × closes.
+     Student and teacher screens. With the pen on, the drawing layer takes the taps (the Pencil draws), so the small zoom
+     icon on the figure (above the pen layer) opens it. A figure inside an answer choice: the tap picks the choice. */
+  var FZ = { s: 1, x: 0, y: 0, pts: {}, d0: 0, s0: 1, last: 0 };
+  function figZoom(src, alt) {
+    var box = document.getElementById('figz');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'figz'; box.className = 'figz'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Figure');
+      box.innerHTML = '<button type="button" class="figz-x" id="figz-x" aria-label="Close" title="Close">×</button><div class="figz-st"><img id="figz-img" alt=""></div><p class="figz-tip">Pinch or double-tap to zoom · drag to move</p>';
+      document.body.appendChild(box); figZoomBind(box);
+    }
+    var im = document.getElementById('figz-img'); im.src = src; im.alt = alt || 'Figure';
+    FZ.s = 1; FZ.x = 0; FZ.y = 0; FZ.pts = {}; figZoomApply(); box.classList.add('on'); document.body.classList.add('figz-open');
+  }
+  function figZoomApply() { var im = document.getElementById('figz-img'); if (im) im.style.transform = 'translate(' + FZ.x + 'px,' + FZ.y + 'px) scale(' + FZ.s + ')'; }
+  function figZoomClose() { var b = document.getElementById('figz'); if (b) b.classList.remove('on'); document.body.classList.remove('figz-open'); }
+  function figZoomBind(box) {
+    var st = box.querySelector('.figz-st'), clamp = function (v) { return Math.max(1, Math.min(8, v)); };
+    box.addEventListener('click', function (e) { if (e.target.id === 'figz-x' || e.target === box) figZoomClose(); });
+    st.addEventListener('pointerdown', function (e) {
+      try { st.setPointerCapture(e.pointerId); } catch (x) {} FZ.pts[e.pointerId] = [e.clientX, e.clientY];
+      var ks = Object.keys(FZ.pts);
+      if (ks.length === 2) { var a = FZ.pts[ks[0]], b = FZ.pts[ks[1]]; FZ.d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); FZ.s0 = FZ.s; }
+      var now = Date.now(); if (ks.length === 1 && now - FZ.last < 300) { FZ.s = FZ.s > 1.2 ? 1 : 2.5; if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; } figZoomApply(); } FZ.last = now;
+    });
+    st.addEventListener('pointermove', function (e) {
+      var p = FZ.pts[e.pointerId]; if (!p) return;
+      var ks = Object.keys(FZ.pts);
+      if (ks.length === 1 && FZ.s > 1) { FZ.x += e.clientX - p[0]; FZ.y += e.clientY - p[1]; }
+      FZ.pts[e.pointerId] = [e.clientX, e.clientY];
+      if (ks.length === 2) { var a = FZ.pts[ks[0]], b = FZ.pts[ks[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (FZ.d0) FZ.s = clamp(FZ.s0 * d / FZ.d0); }
+      figZoomApply();
+    });
+    var up = function (e) { delete FZ.pts[e.pointerId]; if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; figZoomApply(); } };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    st.addEventListener('wheel', function (e) { e.preventDefault(); FZ.s = clamp(FZ.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; } figZoomApply(); }, { passive: false });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && box.classList.contains('on')) figZoomClose(); });
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || e.target.closest('#figz')) return;
+    var z = e.target.closest('.fz-btn'), im = z ? z.parentNode.querySelector('img') : e.target.closest('.q-fig img, .pc-fig img');
+    if (!im || (!z && im.closest('.ch')) || !im.getAttribute('src')) return;
+    if (z) { e.preventDefault(); e.stopPropagation(); }
+    figZoom(im.currentSrc || im.src, im.alt);
+  }, true);
+  document.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('fz-btn')) { e.preventDefault(); e.target.click(); } });
+
+  /* #127 (copied from Math Gym #13) Snapshot: the question + the ink as one PNG (html2canvas) → a box with Download, Share and
+     the picture (iPad: press and hold → Save to Photos). Only what is on the screen: no key unless "Show answer" showed it. */
+  var H2C = null;
+  function loadH2C() {
+    if (window.html2canvas) return Promise.resolve();
+    if (!H2C) H2C = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'; s.onload = ok; s.onerror = function () { H2C = null; no(new Error('Could not load the snapshot tool')); }; document.head.appendChild(s); });
+    return H2C;
+  }
+  var SNAP = { blob: null };
+  function snapshot() {
+    var btn = $('#tool-snap'), lab = btn && $('span', btn), host = $('#tmain'); if (!host) return Promise.resolve(null);
+    if (btn) { btn.disabled = true; if (lab) lab.textContent = 'Snapshot…'; }
+    var z0 = (A.st && A.st.zoom) || 1, done = function () { if (btn) { btn.disabled = false; if (lab) lab.textContent = 'Snapshot'; } if (z0 !== 1 && A.st) { A.st.zoom = z0; applyZoom(); } };
+    return loadH2C().then(function () {
+      if (z0 !== 1 && A.st) { A.st.zoom = 1; applyZoom(); }               // the picture at 100 % (html2canvas does not draw CSS zoom)
+      return new Promise(function (r) { setTimeout(r, 120); });
+    }).then(function () {
+      if (PEN.cvs.length) { penSize(); }
+      var split = !!$('#tmain .q.on.split'), h = split ? host.clientHeight : host.scrollHeight;
+      return window.html2canvas(host, { backgroundColor: '#ffffff', scale: Math.min(2, window.devicePixelRatio || 1) + 0.5, useCORS: true, logging: false,
+        height: h, windowHeight: Math.max(window.innerHeight, h + 200),
+        onclone: function (doc) { doc.documentElement.classList.add('snapping'); var m = doc.getElementById('tmain'); if (m && !split) { m.style.height = 'auto'; m.style.overflow = 'visible'; } } });
+    }).then(function (cv) {
+      done();
+      var url = cv.toDataURL('image/png'), box = $('#snap');
+      if (!box) {
+        box = el('div', { class: 'snapcover', id: 'snap' });
+        box.innerHTML = '<div class="snapbox" role="dialog" aria-modal="true" aria-label="Snapshot"><div class="snap-bar"><b>Snapshot</b><a class="btn-blue snap-dl" id="snap-dl" download="question.png">Download</a>' +
+          '<button type="button" class="btn-outline" id="snap-share">Share</button><button type="button" class="hz-link" id="snap-close">Close</button></div>' +
+          '<p class="muted snap-tip">iPad: press and hold the picture → Save to Photos / Copy / Share.</p><img id="snap-img" alt="Snapshot of the question"></div>';
+        document.body.appendChild(box);
+        $('#snap-close').onclick = function () { box.classList.remove('on'); };
+        box.addEventListener('click', function (e) { if (e.target === box) box.classList.remove('on'); });
+        $('#snap-share').onclick = function () {
+          var f = SNAP.blob && window.File && new File([SNAP.blob], 'question.png', { type: 'image/png' });
+          var no = function (e) { if (!e || e.name !== 'AbortError') $('#snap-share').textContent = 'Share is not allowed here — press and hold the picture'; };
+          if (f && navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Question' }).catch(no); else no();
+        };
+      }
+      $('#snap-img').src = url; $('#snap-dl').href = url; $('#snap-share').textContent = 'Share';
+      $('#snap-dl').download = 'question_' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.png';
+      SNAP.blob = null; try { cv.toBlob(function (b) { SNAP.blob = b; }); } catch (e) {}
+      $('#snap-share').hidden = !(navigator.canShare && window.File);
+      box.classList.add('on');
+      return url;
+    }).catch(function (e) { done(); toast('Snapshot did not work here — use the iPad screenshot.', 3500); return null; });
+  }
+
   function buildQuestion(q, i, d) {
     var sprSplit = q.type === 'spr' && d.spr_layout === 'split';
     var split = (d.layout === 'split' && q.passage_html) || sprSplit;
@@ -1188,7 +1285,7 @@
     // figure places (SCHEMA): before_stem (default) · after_stem · in_stem (after `after_p` stem blocks) · in_choice (inside choice `choice`)
     var before = q.figures.filter(function (f) { return ['after_stem', 'in_stem', 'in_choice'].indexOf(f.position) < 0; }).map(figHtml).join('');
     var after = q.figures.filter(function (f) { return f.position === 'after_stem'; }).map(figHtml).join('');
-    var chFig = function (L) { return q.figures.filter(function (f) { return f.position === 'in_choice' && f.choice === L; }).map(figHtml).join(''); };
+    var chFig = function (L) { return q.figures.filter(function (f) { return f.position === 'in_choice' && f.choice === L; }).map(function (f) { return figHtml(f, true); }).join(''); };   // in a choice: the tap picks the choice (no zoom)
     var body = '<div class="q-text">' + before + '<div class="stem">' + noWrapMath(q.stem_html) + '</div>' + after + '</div>';
     var ans;
     if (q.type === 'spr') {
@@ -3086,6 +3183,7 @@
       return { x: H.w - w - 16, y: H.top + 8, w: w, h: Math.max(300, Math.min(520, H.h - 16)) };
     } });
     $('#tool-notes').onclick = function () { notesOpen(!panel.classList.contains('on')); };
+    $('#tool-snap').onclick = function () { snapshot(); };              // #127
     $('#notes-x').onclick = function () { notesOpen(false); };
     $$('#nt-tools button').forEach(function (b) {
       b.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep the selection in the notes

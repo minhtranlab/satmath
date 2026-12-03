@@ -15,6 +15,8 @@ async function routes(ctx) {
     const f = path.join(MJ, rel);
     if (fs.existsSync(f)) r.fulfill({ path: f, contentType: f.endsWith('.js') ? 'application/javascript' : undefined }); else r.continue();
   });
+  // #127 Snapshot: html2canvas from jsdelivr → the npm copy
+  await ctx.route('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', r => r.fulfill({ path: path.join(__dirname, 'node_modules/html2canvas/dist/html2canvas.min.js'), contentType: 'application/javascript' }));
   await ctx.route(/www\.desmos\.com\/api\/v1\.12\/calculator\.js/, r => r.fulfill({ path: DESMOS, contentType: 'application/javascript' }));
   // #62 Notes pad: MathQuill + jQuery from cdnjs → the npm copies
   await ctx.route('https://cdnjs.cloudflare.com/ajax/libs/**', r => {

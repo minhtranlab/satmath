@@ -10,7 +10,7 @@ console.log('[server: tab snapshots]');
 {
   const G = makeGas(), C = G.ctx;
   let sheetReads = 0; const orig = C.readTableSheet_; C.readTableSheet_ = function (n) { sheetReads++; return orig(n); };
-  const run = (fn, args) => { C._tables = {}; C._readMode = 'fresh'; return C[fn](...args); };   // one call = one execution, cache kept
+  const run = (fn, args) => { C._tables = {}; C._readMode = 'fresh'; C._wroteTabs = {}; C._snapPend = {}; C._dirtyTabs = {}; C._preRef = null; return C[fn](...args); };   // one call = one execution, cache kept
   run('teacherHome', ['TEACH-FX-9']);
   const r1 = sheetReads; run('teacherHome', ['TEACH-FX-9']); const r2 = sheetReads - r1;
   check(r1 > 0 && r2 === 0, 'teacher home: 1st call reads ' + r1 + ' tabs from the Sheet, the 2nd call 0 (all from snapshots)');
