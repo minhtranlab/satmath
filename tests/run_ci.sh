@@ -56,5 +56,7 @@ run node pen124_test.js      # #124 pen bar = icons (set A): one Pen button on �
 run node pwt126_test.js      # #126 Present / Control faster + roomier: key preloaded hidden (Show answer at once), teacher prefetch of the next question + slim Refresh (server wins), Present zoom A−/A+ with the ink kept in place, grid-in directions fold left, Present one bar less
 run node cache127_test.js    # #127 save speed (from Math Gym #77): fixed snapshot keys (no pile-up), one putAll of tokens + one of snapshots at the lock release, written tab read from the Sheet, writer's fresh copy = next snapshot, transient retry
 run node snap127_test.js     # #127 Snapshot PNG (go-over, Present, student session; no key unless shown; ink in) + tap-to-zoom figures (icon above the pen layer)
+run node save128_test.js     # #128 safe save on slow networks (Math Gym #77 + v0.18): numbered tries ("dup" writes nothing; pwtCheck + checkTry), quiet retries 1.5/4/8/15/30 s with "Saving… (slow connection)", saves chained, the teacher's view of the pick survives a cache wipe (script properties)
+run node ui128_test.js       # #128 highlighter one even stroke (off-screen, one blend per stroke), Control two columns ≥ 900 px (phone one column), Snapshot on Practice + Fix (not Placement / timed modules)
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

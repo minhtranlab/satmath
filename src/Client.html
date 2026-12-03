@@ -35,7 +35,7 @@
   /* ---- write queue (#42): a change shows on screen at once; the save runs in the background, in order, retried once.
      If it still fails, the screen is put back (job.undo) and a clear message says what was not saved. Nothing is lost while
      moving around inside the app; closing the tab with unsaved changes asks first. "Saving… / Saved ✓" bottom right. ---- */
-  var WQ = { list: [], busy: false, seq: 0, idle: [] };
+  var WQ = { list: [], busy: false, seq: 0, idle: [] }, WQ_RETRY = [1500, 4000, 8000, 15000, 30000];
   function saveDot(state, msg) {
     var d = $('#wq-dot'); if (!d) { d = el('div', { id: 'wq-dot', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(d); }
     d.className = state; d.textContent = msg || (state === 'busy' ? 'Saving…' : state === 'ok' ? 'Saved ✓' : 'Not saved');
@@ -62,7 +62,9 @@
         job.ok(r); pump();
       }).catch(function (e) {
         var appMsg = /^(Error:\s*)?(LOGIN|SESSION|FORM):/.test(String((e && e.message) || e));
-        if (n < 1 && !appMsg) { setTimeout(function () { attempt(n + 1); }, 1500); return; }   // retry once (network)
+        // #128 (Math Gym #77) a slow / lost connection: retried quietly 1.5 / 4 / 8 / 15 / 30 s, still in order (the next save waits);
+        // a try carries its number, so a resend of a try the server already saved writes nothing ("dup")
+        if (n < WQ_RETRY.length && !appMsg) { if (n >= 1) saveDot('busy', 'Saving… (slow connection)'); setTimeout(function () { attempt(n + 1); }, WQ_RETRY[n]); return; }
         WQ.list.shift(); WQ.busy = false;
         try { if (job.undo) job.undo(); } catch (x) {}
         WQ.failed = true; saveDot('fail', 'Not saved'); $('#toast').classList.remove('on');
@@ -750,7 +752,7 @@
   /* ================= load / resume a test ================= */
   function openTest(setId, opts, pre) {
     // #32 t2: no old header / timer / "Saved …" while the test loads
-    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro');
+    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'snap-ok');
     $('#tb-title').textContent = ''; var vb = $('#view-bar'); if (vb) vb.innerHTML = ''; setSaveDot('');
     show('scr-test'); view('v-wait');
     $('#timer').style.visibility = 'hidden';
@@ -799,6 +801,7 @@
     A.pl = !!res.profile.placement; A.plk = {}; A.plWait = null; A.plFin = false; A.plPend = 0;
     if (res.pl && res.pl.qid) A.plk[res.pl.qid] = res.pl;                                 // placement test: one question at a time, no going back
     $('#scr-test').classList.toggle('placement', A.pl); $('#mm-save').hidden = !A.pl;
+    $('#scr-test').classList.toggle('snap-ok', !!res.profile.snap);                      // #128 Snapshot on normal practice (not timed / modules / Placement)
     A.copy = res.copy || ''; A.dead = false; // N1: this window's copy token (the server keeps only the newest)
     setSaveDot('');                          // N3: no "Saved hh:mm" left over from another attempt
     $('#tool-annot span').textContent = res.profile.annotate_label || 'Annotate';
@@ -2063,7 +2066,7 @@
     call(teacher ? 'teacherReview' : 'getReview', A.code, sessionId).then(go).catch(function (e) { toast(errMsg(e), 4000); exitViewer(); });
   }
   function startViewer(d, sid, teacher, qid, fix) {
-    A.pl = false; $('#scr-test').classList.remove('placement');
+    A.pl = false; $('#scr-test').classList.remove('placement'); $('#scr-test').classList.toggle('snap-ok', !!(fix && d.snap));   // #128 Snapshot on Fix
     var keep = VW && VW.sid === sid && VW.teacher === teacher ? VW.keys : {};
     VW = { d: d, sid: sid, teacher: teacher, keys: keep, fix: !!fix, t0: {}, msg: {}, best: d.best || null, fk: {} };
     if (fix && d.fk && d.fk.qid) VW.fk[d.fk.qid] = d.fk;
@@ -2323,7 +2326,7 @@
                    tried: (q.tried || []).concat(!corr && mcq ? [a] : []), best: VW.best ? { right: VW.best.right + (corr ? 1 : 0), n: VW.best.n } : null };
       var sid = VW.sid;
       if (VW.pwt) { if (!q.n_tries && corr) mine.status = 'right'; }
-      enqueue({ label: 'Your try', fn: VW.pwt ? 'pwtCheck' : 'checkTry', args: [A.code, sid, q.qid, ans, secs], apply: function () { applyCheck(q, ans, mine); },
+      enqueue({ label: 'Your try', fn: VW.pwt ? 'pwtCheck' : 'checkTry', args: [A.code, sid, q.qid, ans, secs, n], apply: function () { applyCheck(q, ans, mine); },
         undo: function () {
           if (!VW || VW.sid !== sid) return;
           q.status = before.status; q.tried = before.tried; q.n_tries = before.n_tries; q.tries_left = before.tries_left; q.answer = before.answer;
@@ -2343,7 +2346,7 @@
       return;
     }
     btn.disabled = true;
-    call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs).then(function (r) {
+    call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs, (q.n_tries || 0) + 1).then(function (r) {   // #128 numbered: a second press after a lost reply saves nothing twice
       if (r.ended) { pwtEnded(r); return; }
       if (r.stale) { pwtStale(r); return; }
       if (r.skipped) { pwtSkipped(q, r); return; }
@@ -2721,6 +2724,7 @@
   }
   var PEN_C = { black: '#1b1b1b', blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)', pink: 'rgba(255,111,181,0.34)', lgreen: 'rgba(110,214,110,0.36)' };
   var PEN_HL = { yellow: 1, pink: 1, lgreen: 1 };                         // #109 highlighters: semi-transparent, wide, under the ink
+  var PEN_HL_SOLID = { yellow: ['#f5c400', 0.38], pink: ['#ff6fb5', 0.34], lgreen: ['#6ed66e', 0.36] }, PEN_OFF = null;   // #128 solid colour + alpha (one stroke = one layer)
   function penZ() { return (A.st && A.st.zoom) || 1; }
   function penPanes() {                                                  // Minh 17/11: one page = the whole width (the white margins too)
     var q = curQ(), b = q && qBox(q.qid); if (!b) return [];
@@ -2778,16 +2782,30 @@
       if (!c._w) return;
       var g = c.getContext('2d');
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, c._w, c._h);
-      PEN.strokes.filter(function (s) { return PEN_HL[s.c]; }).concat(PEN.strokes.filter(function (s) { return !PEN_HL[s.c]; })).forEach(function (s) {
-        if (s.pane !== i) return;
+      var path = function (x, s, col) {
         var p = penPts(s), hl = !!PEN_HL[s.c], k = z / (s.z || 1);
-        g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = PEN_C[s.c];
-        g.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k;
-        g.beginPath(); g.moveTo(p[0][0], p[0][1]);
-        if (p.length === 1) g.lineTo(p[0][0] + 0.1, p[0][1]);
-        for (var j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]);
-        g.stroke(); g.restore();
-      });
+        x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col;
+        x.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k;
+        x.beginPath(); x.moveTo(p[0][0], p[0][1]);
+        if (p.length === 1) x.lineTo(p[0][0] + 0.1, p[0][1]);
+        for (var j = 1; j < p.length; j++) x.lineTo(p[j][0], p[j][1]);
+        x.stroke(); x.restore();
+      };
+      // #128 (Math Gym #85, FIX FOR ALL APPS) a highlighter stroke is drawn SOLID off-screen and put on the page ONCE with its alpha:
+      // where one stroke crosses itself / goes back and forth the colour stays even; a NEW stroke on top still darkens. Under the ink.
+      var hls = PEN.strokes.filter(function (s) { return PEN_HL[s.c] && s.pane === i; });
+      if (hls.length) {
+        if (!PEN_OFF) PEN_OFF = document.createElement('canvas');
+        if (PEN_OFF.width !== c.width || PEN_OFF.height !== c.height) { PEN_OFF.width = c.width; PEN_OFF.height = c.height; }
+        var o = PEN_OFF.getContext('2d');
+        hls.forEach(function (s) {
+          var sc = PEN_HL_SOLID[s.c] || ['#f5c400', 0.38];
+          o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, PEN_OFF.width, PEN_OFF.height); o.setTransform(r, 0, 0, r, 0, 0);
+          path(o, s, sc[0]);
+          g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sc[1]; g.drawImage(PEN_OFF, 0, 0); g.restore();
+        });
+      }
+      PEN.strokes.forEach(function (s) { if (s.pane === i && !PEN_HL[s.c]) path(g, s, PEN_C[s.c]); });
       var bx = PEN.sel.length && PEN.sel[0].pane === i ? penBox(PEN.sel) : null;
       if (bx) { g.save(); g.setLineDash([6, 4]); g.strokeStyle = '#1f5fd6'; g.lineWidth = 1.5; g.strokeRect(bx.l, bx.t, bx.r - bx.l, bx.b - bx.t); g.restore(); }
       if (PEN.lasso && PEN.lp === i && PEN.lasso.length > 1) {
@@ -3244,7 +3262,7 @@
     try { hideCalc(true); } catch (e) {}
     $('#ref-panel').classList.remove('on'); closePops(); hideHlToolbar();
     if (A.st && !$('#scr-test').classList.contains('present')) A.viewZoom = A.st.zoom;   // #126 the Present zoom stays with Present
-    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going', 'present');
+    var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going', 'present', 'snap-ok');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
     if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
       if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
@@ -3291,7 +3309,7 @@
     // the teacher page (TeacherPage.html) uses these helpers of the student client
     window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
-                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey,   // #110 Live
+                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix,   // #110 Live; #128 tests
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';

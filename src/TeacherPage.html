@@ -677,7 +677,8 @@
         (k.rationale_html ? '<div class="pc-rat" id="pc-ratbox"' + (me.rat ? '' : ' hidden') + '>' + k.rationale_html + '</div>' : '') + '</section>';
       h += '<section class="pc-card pc-hint" id="pc-hint"' + (L.hint_html ? '' : ' hidden') + '>' + (L.hint_html ? '<b>Hint</b> ' + L.hint_html : '') + '</section>';   // #118 a place for a hint (Verbal later)
       if (q && q.meta) h += '<section class="pc-card pc-lv" id="pc-lv">' + pcLevelHtml(q) + '</section>';
-      if (q) h += '<details class="pc-card pc-qbox" id="pc-qbox"' + (me.qOpen ? ' open' : '') + '><summary>Question</summary><div class="pc-qbody" id="pc-qbody">' + pcQHtml(q, L) + '</div></details>';
+      var qOpen = me.qOpen !== undefined ? me.qOpen : pcWide();             // #128 wide (laptop / iPad landscape): the question open on the left
+      if (q) h += '<details class="pc-card pc-qbox" id="pc-qbox"' + (qOpen ? ' open' : '') + '><summary>Question</summary><div class="pc-qbody" id="pc-qbody">' + pcQHtml(q, L) + '</div></details>';
     }
     h += '<section class="pc-card pc-up" id="pc-up">' + pcUpHtml(L) + '</section>';
     h += '<div class="pc-acts">' + '<button type="button" class="btn-outline" id="pc-asg">Assign next</button>' +
@@ -685,11 +686,13 @@
       '<button type="button" class="btn-outline" id="pc-end">End</button>' +
       '<a class="btn-outline pc-pres" id="pc-present" href="' + PWT_PAGES + '#present=' + esc(L.token) + '" target="_blank" rel="noopener">Open Present</a></div>' +
       '<p class="muted pc-note">Open Present opens a new tab: sign in there with the teacher code.</p>';
-    $('#pc-main').innerHTML = h;
+    $('#pc-main').innerHTML = h; $('#pc-main').classList.toggle('pc-2col', !!(q && !d.waiting && !d.ended));   // #128 two columns when wide
     pcBind();
-    var qb = $('#pc-qbody'); if (qb && me.qOpen) X.typeset(qb);
+    var qb = $('#pc-qbody'); if (qb && $('#pc-qbox').open) X.typeset(qb);
     var rb = $('#pc-ratbox'); if (rb && me.rat) X.typeset(rb);
   }
+  /** #128 (Math Gym #85) Control in two columns when the screen is wide (≥ 900 px): the question left, the rest right. */
+  function pcWide() { try { return window.matchMedia('(min-width: 900px)').matches; } catch (e) { return false; } }
   function pcLevelHtml(q) {
     var m = q.meta, cur = m.difficulty + m.level, LV = ['E1', 'E2', 'E3', 'M1', 'M2', 'M3', 'H1', 'H2', 'H3'], DN = { E: 'Easy', M: 'Medium', H: 'Hard' };
     return '<span class="pc-lab">Level</span><span class="go-lv" role="group" aria-label="Level of this question">' + LV.map(function (x, i) {

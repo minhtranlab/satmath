@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.23.1 (2026-12-03, save speed: fixed cache keys; Snapshot; tap-to-zoom figures)';
+var APP_VERSION = 'v0.24.0 (2026-12-03, from Math Gym v0.24.0: highlighter one even stroke; safe save on slow networks; Control two columns; Snapshot on Practice and Fix)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -626,6 +626,7 @@ function getSet(code, setId, opts) {
       (isYes_(getSettings_().away_notice_placement) ? '<p class="pl-away-note">This test notes when you leave the test window.</p>' : '');
   }
   var plk = null; if (pl) try { plk = plPackFor_(s); } catch (e) { plk = null; }                    // #43: key of the current item only
+  prof.snap = !pl && String(s.kind) !== MOD_KIND;                                                   // #128 Snapshot on normal (untimed) sets only
   return {
     ok: true, pl: plk,
     session: { session_id: String(s.set_id), form_id: String(s.set_id), attempt_no: 1, student_name: String(st.name || ''),
@@ -1185,7 +1186,7 @@ function getFix(code, setId, one) {
     Object.keys(fx).forEach(function (k) { o[k] = fx[k]; });
     return o;
   });
-  d.max_tries = mcqMax_();
+  d.max_tries = mcqMax_(); d.snap = String(s.kind) !== MOD_KIND;                // #128 Snapshot on Fix (not modules)
   d.best = { right: rows.filter(function (r) { return Number(r.best_correct) === 1; }).length, n: rows.length };
   d.ask_note_max = Number(getSettings_().ask_note_max) || 200;
   // #43: the key of the first open question (the one Fix opens on), so its first Check is instant too — one question only
@@ -1196,7 +1197,7 @@ function getFix(code, setId, one) {
 }
 
 /** One fix try: graded on the server at once. Answers only right / wrong + tries left — never the key. */
-function checkTry(code, setId, qid, answer, timeSec) {
+function checkTry(code, setId, qid, answer, timeSec, tryNo) {
   var lock = scriptLock_();
   lock.waitLock(20000);
   try {
@@ -1215,6 +1216,9 @@ function checkTry(code, setId, qid, answer, timeSec) {
       Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
       return o;
     };
+    // #128 a numbered try the server already has (lost reply, sent again) → the saved result, nothing written ("dup")
+    var dupT = tryNo ? tries.filter(function (x) { return Number(x.try_no) === Number(tryNo); })[0] : null;
+    if (dupT) return out({ dup: true, correct: Number(dupT.correct) === 1, status: fx.status, n_tries: fx.n_tries, tries_left: fx.tries_left, tried: fx.tried });
     if (fx.status === 'right' || fx.status === 'fixed') return out({ correct: true, status: fx.status, tries_left: fx.tries_left, tried: fx.tried });
     if (fx.status === 'locked') return out({ correct: false, status: 'locked', tries_left: 0, tried: fx.tried });
     var a = cleanAnswer_(q, answer);

@@ -1243,7 +1243,7 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 
 /* #127 Snapshot (go-over, Present, the student's Practise with teacher) + tap-to-zoom figures (copied from Math Gym) */
 .snap-only { display: none !important; }
-#scr-test.going .snap-only, #scr-test.pwt .snap-only { display: flex !important; }
+#scr-test.going .snap-only, #scr-test.pwt .snap-only, #scr-test.snap-ok .snap-only { display: flex !important; }   /* #128 + normal practice / Fix */
 .snapcover { position: fixed; inset: 0; z-index: 90; background: rgba(25,28,38,.45); display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
 .snapcover.on { display: flex; }
 .snapbox { background: #fff; border-radius: 16px; padding: 14px 16px; max-width: 900px; width: 100%; }
@@ -1270,5 +1270,16 @@ body.figz-open { overflow: hidden; }
 /* #127 the closed Details drawer sits off the right edge: clip it so it does not widen the page (on the iPad the layout grew to
    ~1640 px and full-screen boxes — Snapshot, figure zoom — were pushed right) */
 #scr-test.going { overflow-x: clip; }
+
+/* #128 Control in two columns when wide (laptop / iPad landscape, ≥ 900 px): the Question box on the left (open by default),
+   status, key, level, Up next and the buttons on the right; full width. The phone keeps one column. */
+@media (min-width: 900px) {
+  .pc { max-width: none; }
+  .t-body:has(> .pc) { width: calc(100% - 32px); }                      /* the page's 1080 px cap off for Control */
+  #pc-main.pc-2col { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 16px; align-items: start; }
+  #pc-main.pc-2col > * { grid-column: 2; }
+  #pc-main.pc-2col > .pc-qbox { grid-column: 1; grid-row: 1 / span 30; position: sticky; top: 56px; max-height: calc(100vh - 72px); overflow: auto; }
+  #pc-main.pc-2col > .pc-qbox[open] { min-height: 200px; }
+}
 </style>
 
