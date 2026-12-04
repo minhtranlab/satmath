@@ -2782,7 +2782,8 @@
     pkeepSave();
     PEN.cvs.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
     if (PEN.ro) { try { PEN.ro.disconnect(); } catch (e) {} PEN.ro = null; }
-    PEN.cvs = []; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null;
+    PEN.cvs = []; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null; PEN.live = null; PEN.anc = null;
+    if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; PEN_R.base = false; }
   }
   function penCanvas() {
     var ps = penPanes(); if (!ps.length) return null;
@@ -2804,6 +2805,9 @@
       c._zin = !!(c.closest && c.closest('#qwrap'));
       var sc = r * (c._zin ? penZ() : 1);
       c.style.display = 'none'; var w = full ? h.clientWidth : h.scrollWidth, ht = Math.max(h.scrollHeight, h.clientHeight); c.style.display = '';
+      // #132 cap: a canvas stays under PEN_MAXPX device pixels (iPad Safari's canvas area limit is ~16.7 M; each pane also
+      // has one off-screen layer of the same size) — a very long page / 200 % zoom is drawn a little softer instead of failing
+      if (w * ht * sc * sc > PEN_MAXPX) sc = Math.sqrt(PEN_MAXPX / Math.max(1, w * ht)) * 0.998;   // (rounding stays under)
       if (c._w === w && c._h === ht && c._s === sc) return;
       c._w = w; c._h = ht; c._s = sc; c.style.width = w + 'px'; c.style.height = ht + 'px'; c.width = Math.round(w * sc); c.height = Math.round(ht * sc);
     });
@@ -2815,6 +2819,7 @@
    *  when the zoom changes, so ink is kept relative to it; on split panes the pane's own top-left (0, 0). */
   function penAnchor(pane) {
     if (PEN.cvs.length !== 1) return { x: 0, y: 0 };
+    if (PEN.anc) return PEN.anc;                                         // #132 read once per repaint / gesture (no layout reads per stroke)
     var c = PEN.cvs[0], q = curQ(), b = q && qBox(q.qid); if (!c || !b) return { x: 0, y: 0 };
     var cr = c.getBoundingClientRect(), br = b.getBoundingClientRect(), k = cr.width ? c.width / (window.devicePixelRatio || 1) / cr.width : 1;
     return { x: (br.left - cr.left) * k, y: (br.top - cr.top) * k };
@@ -2831,45 +2836,126 @@
       if (!b) b = { l: q[0], t: q[1], r: q[0], b: q[1] }; else { b.l = Math.min(b.l, q[0]); b.t = Math.min(b.t, q[1]); b.r = Math.max(b.r, q[0]); b.b = Math.max(b.b, q[1]); } }); });
     return b && { l: b.l - 8, t: b.t - 8, r: b.r + 8, b: b.b + 8 };
   }
-  function penDraw() {
-    var z = penZ();
-    PEN.cvs.forEach(function (c, i) {
-      if (!c._w) return;
-      var g = c.getContext('2d'), r = c._s || window.devicePixelRatio || 1;
-      g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, c._w, c._h);
-      var path = function (x, s, col) {                                 // #129 a zoomed pane: the width is set at the zoom it was drawn at
-        var p = penPts(s), hl = !!PEN_HL[s.c], k = c._zin ? 1 / (s.z || 1) : z / (s.z || 1);
-        x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col;
-        x.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k;
-        x.beginPath(); x.moveTo(p[0][0], p[0][1]);
-        if (p.length === 1) x.lineTo(p[0][0] + 0.1, p[0][1]);
-        for (var j = 1; j < p.length; j++) x.lineTo(p[j][0], p[j][1]);
-        x.stroke(); x.restore();
-      };
-      // #128 (Math Gym #85, FIX FOR ALL APPS) a highlighter stroke is drawn SOLID off-screen and put on the page ONCE with its alpha:
-      // where one stroke crosses itself / goes back and forth the colour stays even; a NEW stroke on top still darkens. Under the ink.
-      var hls = PEN.strokes.filter(function (s) { return PEN_HL[s.c] && s.pane === i; });
-      if (hls.length) {
-        if (!PEN_OFF) PEN_OFF = document.createElement('canvas');
-        if (PEN_OFF.width !== c.width || PEN_OFF.height !== c.height) { PEN_OFF.width = c.width; PEN_OFF.height = c.height; }
-        var o = PEN_OFF.getContext('2d');
-        hls.forEach(function (s) {
-          var sc = PEN_HL_SOLID[s.c] || ['#f5c400', 0.38];
-          o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, PEN_OFF.width, PEN_OFF.height); o.setTransform(r, 0, 0, r, 0, 0);
-          path(o, s, sc[0]);
-          g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sc[1]; g.drawImage(PEN_OFF, 0, 0); g.restore();
-        });
-      }
-      PEN.strokes.forEach(function (s) { if (s.pane === i && !PEN_HL[s.c]) path(g, s, PEN_C[s.c]); });
-      var bx = PEN.sel.length && PEN.sel[0].pane === i ? penBox(PEN.sel) : null;
-      if (bx) { g.save(); g.setLineDash([6, 4]); g.strokeStyle = '#1f5fd6'; g.lineWidth = 1.5; g.strokeRect(bx.l, bx.t, bx.r - bx.l, bx.b - bx.t); g.restore(); }
-      if (PEN.lasso && PEN.lp === i && PEN.lasso.length > 1) {
-        g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#555'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(PEN.lasso[0][0], PEN.lasso[0][1]);
-        PEN.lasso.forEach(function (q) { g.lineTo(q[0], q[1]); }); g.stroke(); g.restore();
-      }
-    });
+  /* #132 (URGENT, iPad lag after #128): the drawing is TWO layers per pane —
+       · a cached off-screen BASE with every finished stroke (each highlighter composited once, under the ink), rebuilt only when
+         the strokes change (undo / redo / erase / clear / delete / move / zoom / resize / question) — a finished pen stroke is
+         simply added on top; a finished highlighter rebuilds it once (it must sit under the ink);
+       · the visible canvas = the base + the LIVE stroke(s) (the one being drawn, or a selection being moved) + the lasso / box.
+     Pointer events only collect points; the screen is repainted at most ONCE per animation frame (penFrame). A highlighter is
+     composited from an off-screen canvas the size of ITS bounding box (not the whole page). Before: every pointer move
+     repainted every stroke and cleared + composited a full-page off-screen canvas per highlighter stroke. */
+  var PEN_MAXPX = 16000000, PEN_R = { raf: 0, base: false, frames: 0, rebuilds: 0, paints: 0, parts: 0 };
+  function penLayer(c) {
+    var o = c._base; if (!o) { o = c._base = document.createElement('canvas'); o._dirty = true; }
+    if (o.width !== c.width || o.height !== c.height) { o.width = c.width; o.height = c.height; o._dirty = true; }
+    return o;
+  }
+  function penLW(s, c, z) { var k = c._zin ? 1 / (s.z || 1) : z / (s.z || 1); return (PEN_HL[s.c] ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k; }
+  function penPath(x, p, lw, col) {
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(p[0][0], p[0][1]);
+    if (p.length === 1) x.lineTo(p[0][0] + 0.1, p[0][1]);
+    for (var j = 1; j < p.length; j++) x.lineTo(p[j][0], p[j][1]);
+    x.stroke();
+  }
+  /** one stroke onto context x (device-pixel transform r): ink directly; a highlighter (#128, FIX FOR ALL APPS) drawn SOLID on a
+   *  bbox-sized off-screen canvas and put on ONCE with its alpha (a stroke crossing itself stays even; a new one darkens). */
+  function penStroke(x, s, c, z, r) {
+    var p = penPts(s), lw = penLW(s, c, z);
+    if (!PEN_HL[s.c]) { x.save(); x.setTransform(r, 0, 0, r, 0, 0); penPath(x, p, lw, PEN_C[s.c]); x.restore(); return; }
+    var sc = PEN_HL_SOLID[s.c] || ['#f5c400', 0.38], pad = lw / 2 + 2, l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity;
+    p.forEach(function (q) { if (q[0] < l) l = q[0]; if (q[0] > rr) rr = q[0]; if (q[1] < t) t = q[1]; if (q[1] > b) b = q[1]; });
+    var L = Math.max(0, Math.floor((l - pad) * r)), T = Math.max(0, Math.floor((t - pad) * r)),
+        R = Math.min(c.width, Math.ceil((rr + pad) * r)), B = Math.min(c.height, Math.ceil((b + pad) * r)), W = R - L, H = B - T;
+    if (W <= 0 || H <= 0) return;
+    if (!PEN_OFF) PEN_OFF = document.createElement('canvas');
+    if (PEN_OFF.width < W || PEN_OFF.height < H) { PEN_OFF.width = Math.max(PEN_OFF.width, W); PEN_OFF.height = Math.max(PEN_OFF.height, H); }
+    var o = PEN_OFF.getContext('2d');
+    o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, W, H); o.setTransform(r, 0, 0, r, -L, -T);
+    penPath(o, p, lw, sc[0]);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = sc[1]; x.drawImage(PEN_OFF, 0, 0, W, H, L, T, W, H); x.restore();
+  }
+  function penLive() { return PEN.live || []; }
+  /** rebuild pane i's base layer: every finished stroke except the live one(s), highlighters first (under the ink) */
+  function penRebuild(c, i, z, r) {
+    var o = penLayer(c), x = o.getContext('2d'), lv = penLive();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, o.width, o.height);
+    PEN.strokes.forEach(function (s) { if (s.pane === i && PEN_HL[s.c] && lv.indexOf(s) < 0) penStroke(x, s, c, z, r); });
+    PEN.strokes.forEach(function (s) { if (s.pane === i && !PEN_HL[s.c] && lv.indexOf(s) < 0) penStroke(x, s, c, z, r); });
+    o._dirty = false; PEN_R.rebuilds++;
+  }
+  /** the device-pixel rectangle the live things of pane i cover now (live strokes, the selection box, the lasso), or null */
+  function penLiveRect(c, i) {
+    var z = penZ(), r = c._s || window.devicePixelRatio || 1, l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity;
+    var add = function (x, y, pad) { if (x - pad < l) l = x - pad; if (x + pad > rr) rr = x + pad; if (y - pad < t) t = y - pad; if (y + pad > b) b = y + pad; };
+    penLive().forEach(function (s) { if (s.pane !== i) return; var pad = penLW(s, c, z) / 2 + 2; penPts(s).forEach(function (q) { add(q[0], q[1], pad); }); });
+    var bx = PEN.sel.length && PEN.sel[0].pane === i ? penBox(PEN.sel) : null;
+    if (bx) { add(bx.l, bx.t, 3); add(bx.r, bx.b, 3); }
+    if (PEN.lasso && PEN.lp === i) PEN.lasso.forEach(function (q) { add(q[0], q[1], 3); });
+    if (l === Infinity) return null;
+    var L = Math.max(0, Math.floor(l * r)), T = Math.max(0, Math.floor(t * r)), R = Math.min(c.width, Math.ceil(rr * r)), B = Math.min(c.height, Math.ceil(b * r));
+    return R > L && B > T ? { L: L, T: T, R: R, B: B } : null;
+  }
+  function penUnion(a, b) { return !a ? b : !b ? a : { L: Math.min(a.L, b.L), T: Math.min(a.T, b.T), R: Math.max(a.R, b.R), B: Math.max(a.B, b.B) }; }
+  /** paint pane i: the whole canvas, or (rect, device px) only that part — a live stroke repaints just the area it covers */
+  function penPaint(c, i, rebuild, rect) {
+    if (!c._w) return;
+    var z = penZ(), r = c._s || window.devicePixelRatio || 1, o = penLayer(c), lv = penLive();
+    if (rebuild || o._dirty) { penRebuild(c, i, z, r); rect = null; }
+    var g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (rect) {
+      var W = rect.R - rect.L, H = rect.B - rect.T;
+      g.save(); g.beginPath(); g.rect(rect.L, rect.T, W, H); g.clip();
+      g.clearRect(rect.L, rect.T, W, H); g.drawImage(o, rect.L, rect.T, W, H, rect.L, rect.T, W, H);
+    } else { g.clearRect(0, 0, c.width, c.height); g.drawImage(o, 0, 0); }
+    lv.forEach(function (s) { if (s.pane === i && PEN_HL[s.c]) penStroke(g, s, c, z, r); });
+    lv.forEach(function (s) { if (s.pane === i && !PEN_HL[s.c]) penStroke(g, s, c, z, r); });
+    g.setTransform(r, 0, 0, r, 0, 0);
+    var bx = PEN.sel.length && PEN.sel[0].pane === i ? penBox(PEN.sel) : null;
+    if (bx) { g.save(); g.setLineDash([6, 4]); g.strokeStyle = '#1f5fd6'; g.lineWidth = 1.5; g.strokeRect(bx.l, bx.t, bx.r - bx.l, bx.b - bx.t); g.restore(); }
+    if (PEN.lasso && PEN.lp === i && PEN.lasso.length > 1) {
+      g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#555'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(PEN.lasso[0][0], PEN.lasso[0][1]);
+      PEN.lasso.forEach(function (q) { g.lineTo(q[0], q[1]); }); g.stroke(); g.restore();
+    }
+    if (rect) g.restore(); else c._live = penLiveRect(c, i);
+    PEN_R.paints++; if (rect) PEN_R.parts++;
+  }
+  function penPaintAll(rebuild) {
+    var own = !PEN.anc; if (own) PEN.anc = penAnchor(0);                 // one layout read for the whole repaint
+    try { PEN.cvs.forEach(function (c, i) { penPaint(c, i, rebuild); }); } finally { if (own) PEN.anc = null; }
     var d = $('#pen-del'); if (d) d.hidden = !PEN.sel.length;
     penUndoSync();
+  }
+  /** the full repaint, now (a discrete change: undo, redo, clear, delete, tool, zoom, resize, a question) */
+  function penDraw() { if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; PEN_R.base = false; } penPaintAll(true); }
+  /** a repaint at the next animation frame, at most one per frame (pointer moves); rebuild = the base changed too */
+  function penFrame(rebuild) {
+    if (rebuild) PEN_R.base = true;
+    if (PEN_R.raf) return;
+    PEN_R.raf = requestAnimationFrame(function () {
+      PEN_R.raf = 0; var rb = PEN_R.base; PEN_R.base = false; PEN_R.frames++;
+      if (rb) { penPaintAll(true); return; }
+      var own = !PEN.anc; if (own) PEN.anc = penAnchor(0);
+      try {                                                              // only the area the live things cover now + covered last frame
+        PEN.cvs.forEach(function (c, i) { if (!c._w) return; var now = penLiveRect(c, i), rc = penUnion(c._live, now); c._live = now; if (rc) penPaint(c, i, false, rc); });
+      } finally { if (own) PEN.anc = null; }
+    });
+  }
+  /** a finished stroke: a pen stroke is added to the base as it is; a highlighter rebuilds the base once (under the ink) */
+  function penCommit(s) {
+    if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; }
+    var rb = PEN_R.base; PEN_R.base = false; PEN.live = null;
+    var c = PEN.cvs[s.pane];
+    if (!rb && c && c._w && c._base && !c._base._dirty && !PEN_HL[s.c] && PEN.strokes.indexOf(s) >= 0) {
+      var own = !PEN.anc; if (own) PEN.anc = penAnchor(0);
+      try {
+        var rc = penUnion(c._live, (PEN.live = [s], penLiveRect(c, s.pane))); PEN.live = null;   // the stroke's area (and the last live area)
+        penStroke(c._base.getContext('2d'), s, c, penZ(), c._s || window.devicePixelRatio || 1); c._live = null;
+        penPaint(c, s.pane, false, rc);
+      } finally { if (own) PEN.anc = null; }
+      penUndoSync();
+    } else penPaintAll(true);
   }
   function penUndoSync() {                                               // #124 Undo / Redo look off when there is nothing to undo / redo
     var u = $('#pen-undo'), r = $('#pen-redo');
@@ -2888,13 +2974,13 @@
   function penBind(c, pane) {
     var cur = null;
     // #129 the pointer in the canvas's own (CSS) pixels: on a zoomed pane the screen rectangle is zoom × bigger (CSS zoom).
-    var at = function (e) { var b = c.getBoundingClientRect(), kx = b.width ? (c._w || b.width) / b.width : 1, ky = b.height ? (c._h || b.height) / b.height : 1;
+    var at = function (e, b0) { var b = b0 || c.getBoundingClientRect(), kx = b.width ? (c._w || b.width) / b.width : 1, ky = b.height ? (c._h || b.height) / b.height : 1;
       return [(e.clientX - b.left) * kx, (e.clientY - b.top) * ky]; };
     var erase = function (p) {
       var hit = PEN.strokes.filter(function (s) { return s.pane === pane && penPts(s).some(function (q) { return Math.abs(q[0] - p[0]) < 12 && Math.abs(q[1] - p[1]) < 12; }); });
       if (!hit.length) return;
       if (!cur.saved) { penSnap(); cur.saved = true; }
-      PEN.strokes = PEN.strokes.filter(function (s) { return hit.indexOf(s) < 0; }); PEN.sel = []; penDraw();
+      PEN.strokes = PEN.strokes.filter(function (s) { return hit.indexOf(s) < 0; }); PEN.sel = []; penFrame(true);   // #132 one repaint per frame
     };
     // #107 a Pencil touch must never become a text selection / scroll (iPadOS runs those on touch events)
     var stylus = function (e) { var t = e.touches && e.touches[0]; if (PEN.on && t && t.touchType === 'stylus') { e.preventDefault(); if (!PEN.penSeen) { PEN.penSeen = true; penFingerSync(); } } };
@@ -2907,38 +2993,42 @@
       try { var sl = window.getSelection(); if (sl && !sl.isCollapsed) sl.removeAllRanges(); } catch (x) {}
       try { c.setPointerCapture(e.pointerId); } catch (x) {}
       var p = at(e);
+      PEN.anc = null; PEN.anc = penAnchor(pane);                         // #132 the anchor once for the whole gesture
       if (PEN.tool === 'eraser') { cur = { erase: true }; erase(p); return; }
       if (PEN.tool === 'select') {
         var bx = PEN.sel.length && PEN.sel[0].pane === pane ? penBox(PEN.sel) : null;
-        if (bx && p[0] >= bx.l && p[0] <= bx.r && p[1] >= bx.t && p[1] <= bx.b) { penSnap(); cur = { move: true, x: p[0], y: p[1] }; return; }
+        if (bx && p[0] >= bx.l && p[0] <= bx.r && p[1] >= bx.t && p[1] <= bx.b) { penSnap(); cur = { move: true, x: p[0], y: p[1] }; PEN.live = PEN.sel.slice(); penFrame(true); return; }
         PEN.sel = []; PEN.lasso = [p]; PEN.lp = pane; cur = { lasso: true }; penDraw(); return;
       }
       penSnap(); PEN.sel = [];
       var an = penAnchor(pane);
-      cur = { c: PEN.color, w: PEN.w, pane: pane, z: penZ(), ax: an.x, ay: an.y, pts: [p] }; PEN.strokes = PEN.strokes.concat([cur]); penDraw();
+      cur = { c: PEN.color, w: PEN.w, pane: pane, z: penZ(), ax: an.x, ay: an.y, pts: [p] }; PEN.strokes = PEN.strokes.concat([cur]);
+      PEN.live = [cur]; penFrame(false);                                 // #132 the base stays as it is while drawing
     });
     c.addEventListener('pointermove', function (e) {
       if (!cur) return; e.preventDefault();
-      var p = at(e);
+      var b = c.getBoundingClientRect(), p = at(e, b);                   // #132 one rectangle read per event (not per point)
       if (cur.erase) { erase(p); return; }
       if (cur.move) {                                                    // inside the pane: the box never leaves the canvas
         var bx = penBox(PEN.sel), dx = p[0] - cur.x, dy = p[1] - cur.y;
         if (bx) { dx = Math.max(-bx.l, Math.min(c._w - bx.r, dx)); dy = Math.max(-bx.t, Math.min(c._h - bx.b, dy)); }
         cur.x += dx; cur.y += dy;
         PEN.sel.forEach(function (s) { var k = 1 / penK(s); s.pts.forEach(function (q) { q[0] += dx * k; q[1] += dy * k; }); });
-        penDraw(); return;
+        penFrame(false); return;                                         // the selection is live: the base stays
       }
-      if (cur.lasso) { PEN.lasso.push(p); penDraw(); return; }
+      if (cur.lasso) { PEN.lasso.push(p); penFrame(false); return; }
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
-      evs.forEach(function (x) { cur.pts.push(at(x)); }); penDraw();
+      evs.forEach(function (x) { cur.pts.push(at(x, b)); }); penFrame(false);
     });
     var end = function () {
       if (cur && cur.lasso && PEN.lasso) {
         var poly = PEN.lasso;
         PEN.sel = poly.length > 2 ? PEN.strokes.filter(function (s) { if (s.pane !== pane) return false; var q = penPts(s), n = q.filter(function (x) { return inPoly(x, poly); }).length; return q.length && n >= Math.max(1, q.length / 2); }) : [];
         PEN.lasso = null; PEN.lp = -1; penDraw();
-      }
-      cur = null;
+      } else if (cur && cur.move) { PEN.live = null; penDraw(); }        // #132 the moved selection back into the base
+      else if (cur && cur.erase) { if (PEN_R.raf || PEN_R.base) penDraw(); }
+      else if (cur && cur.pts) penCommit(cur);
+      cur = null; PEN.anc = null; PEN.live = null;
     };
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { c.addEventListener(t, end); });
   }
@@ -3370,7 +3460,7 @@
     // the teacher page (TeacherPage.html) uses these helpers of the student client
     window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
-                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix, presAuto: presAutoGet, inkKeep: function (sid) { PKEEP.sid = sid || null; if (!sid) PKEEP.map = {}; },   // #110 Live; #128 tests
+                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix, penStats: function () { return { frames: PEN_R.frames, rebuilds: PEN_R.rebuilds, paints: PEN_R.paints, parts: PEN_R.parts, strokes: PEN.strokes.length, px: PEN.cvs.map(function (c) { return [c.width, c.height]; }) }; }, presAuto: presAutoGet, inkKeep: function (sid) { PKEEP.sid = sid || null; if (!sid) PKEEP.map = {}; },   // #110 Live; #128 tests
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
