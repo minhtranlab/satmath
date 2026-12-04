@@ -1942,7 +1942,7 @@
       '<div class="sm-score wrong" id="score-wrong"><div class="k">Wrong</div><div class="v">' + P.wrong + '<small>/' + P.n + '</small></div><div class="s">wrong on the first try</div></div></div>' +
       '<p class="t-pace" id="pwt-time">Time <b>' + P.time_min + ' min</b>' + (teacher && res.pace ? ' · ' + awayLine(res.pace.away_n, res.pace.away_sec, res.pace.away_at) : '') + '</p>' +
       '<p class="muted">Only the first try counts. A question fixed later shows as fixed.</p>' +
-      (P.slow ? '<p class="muted" id="pwt-slowline">Right but slow (more than twice the usual time): not counted as right or wrong — it can come back in later practice.</p>' : '');
+      (teacher && P.slow ? '<p class="muted" id="pwt-slowline">Right but slow (more than twice the usual time): not counted as right or wrong — it can come back in later practice.</p>' : '');
     var stTxt = { right: '✓ Right', fixed: '✓ Fixed', wrong: '✗ Wrong', blank: 'Blank', slow: 'Right (slow — not counted)' };   // #130
     h += '<h2 class="res-h">Questions</h2><div class="pwt-qs-wrap"><table class="pwt-qs" id="pwt-qs"><thead><tr><th>Q</th>' + (teacher ? '<th>Code</th>' : '') + '<th>Skill</th><th>' + (teacher ? 'Answers' : 'Your answers') + '</th><th>Result</th><th>Time</th></tr></thead><tbody>' +
       P.questions.map(function (q) {

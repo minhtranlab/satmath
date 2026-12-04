@@ -38,6 +38,11 @@ console.log('[server: slow-right does not count]');
   const P = res.pwt, row = P.questions.find(x => x.qid === a1.q);
   check(P.n === 3 && P.right === 2 && P.wrong === 1 && P.slow === 1 && row.status === 'slow', 'session summary: 2 right · 1 wrong of 3 counted; the slow right listed as "slow" (' + JSON.stringify({ n: P.n, right: P.right, wrong: P.wrong, slow: P.slow }) + ')');
   check(res.first_try.n === 3 && res.first_try.right === 2, 'the session result counts 3 (the slow right in neither)');
+  // #131 the label is the TEACHER's: the student's own summary shows a plain "Right" (and counts it), no explanatory line
+  G.fresh(); const stu = G.call('getResult', [SC, sid]), SP = stu.pwt, srow = SP.questions.find(x => x.qid === a1.q);
+  check(srow.status === 'right' && !SP.slow && SP.n === 4 && SP.right === 3 && SP.wrong === 1 && !/slow/i.test(JSON.stringify(SP.questions.map(x => x.status))),
+    '#131 student summary: a plain "Right" for it (4 questions, 3 right, 1 wrong), no "slow" anywhere');
+  check(R(a1.q).flags.includes('SLOW_HELP'), '#131 the data keeps SLOW_HELP (counts nothing for skill bars / levels)');
   // normal practice unchanged: a slow right counts as right (SLOW_RIGHT)
   const sp = G.call('startPractice', ['FX-T01', 'H.B', 5]); G.fresh();
   const t = G.call('getSet', ['FX-T01', sp.set_id, {}]); const q0 = t.questions[0].qid, ans = { [q0]: kq(G, q0).key };
@@ -135,6 +140,24 @@ console.log('[server: pwtLiveAt + qids]');
     const s = (await E.newPage('ipad')).page; watch(s);
     await H.login(s, E.url, SC); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check');
     check(!(await s.$('#pv-back')) && !(await s.$('#pa-auto')), 'the student\'s screen: no Back, no auto-refresh (unchanged)');
+    // #131 the session summary: teacher vs student (one question right but slow)
+    G().fresh(); const SC3 = G().call('createStudent', [T, 'Summary Kid (test)', []]).student_code;
+    G().fresh(); const sid3 = G().call('pwtStart', [T, SC3, ['*'], 'M']).session_id;
+    for (let i = 0; i < 3; i++) {
+      G().fresh(); const q = G().call('pwtOpen', [SC3, sid3]).questions[0].qid, k = kq(G(), q);
+      G().fresh(); G().call('pwtCheck', [SC3, sid3, q, k.key, i === 1 ? 600 : 40, 1]); G().fresh(); G().call('pwtNext', [SC3, sid3, q]);
+    }
+    G().fresh(); G().call('pwtEnd', [T, sid3]);
+    await t.evaluate(id => SMLX.call('teacherResult', SMLX.A.code, id).then(SMLX.renderResult), sid3); await t.waitForSelector('#scr-result.on #pwt-qs');
+    const tv = await t.evaluate(() => ({ st: [...document.querySelectorAll('#pwt-qs tbody tr td:nth-child(5)')].map(x => x.textContent), line: !!document.querySelector('#pwt-slowline'), r: document.querySelector('#score-first .v').textContent }));
+    check(tv.st[1] === 'Right (slow — not counted)' && tv.line && tv.r === '2/2', '#131 teacher summary: "Right (slow — not counted)" + the line under the scores (Right 2/2)');
+    await t.$eval('#pwt-qs', e => e.scrollIntoView({ block: 'center' })); await shot(t, 'pwt131_summary_teacher');
+    const s3 = (await E.newPage('ipad')).page; watch(s3);
+    await H.login(s3, E.url, SC3); await s3.waitForSelector('#scr-home.on, #scr-home');
+    await s3.evaluate(id => SMLX.call('getResult', SMLX.A.code, id).then(SMLX.renderResult), sid3); await s3.waitForSelector('#scr-result.on #pwt-qs');
+    const sv = await s3.evaluate(() => ({ st: [...document.querySelectorAll('#pwt-qs tbody tr td:nth-child(4)')].map(x => x.textContent), line: !!document.querySelector('#pwt-slowline'), r: document.querySelector('#score-first .v').textContent, body: document.querySelector('#scr-result').innerText }));
+    check(sv.st[1] === '✓ Right' && !sv.line && sv.r === '3/3' && !/not counted|Right \(slow/i.test(sv.body), '#131 student summary: a plain "✓ Right" (Right 3/3), no "not counted" label or line');
+    await s3.$eval('#pwt-qs', e => e.scrollIntoView({ block: 'center' })); await shot(s3, 'pwt131_summary_student');
     check(errs === 0, 'no page errors');
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }

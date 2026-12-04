@@ -36,7 +36,7 @@ function resultView_(s, rows, asTeacher) {
 function resultCore_(s, rows, asTeacher, mp) {
   rows = rows.slice().sort(function (a, b) { return (Number(a._m) || 0) - (Number(b._m) || 0) || Number(a.order) - Number(b.order); });
   var pwt = String(s.kind) === PWT_KIND, allRows = rows;
-  if (pwt) rows = rows.filter(function (r) { return !slowHelp_(r); });   // #130 a slow-helped right counts nothing (listed in the summary)
+  if (pwt && asTeacher) rows = rows.filter(function (r) { return !slowHelp_(r); });   // #130 a slow-helped right counts nothing (teacher's view; #131 the student sees a plain Right)
   var n = rows.length;
   // #112 Practice with teacher: ONLY the first try counts (a later right = no credit; the teacher may have helped)
   var cred = function (r) { return Number(pwt ? r.try1_correct : r.best_correct) === 1; };
@@ -80,7 +80,7 @@ function resultCore_(s, rows, asTeacher, mp) {
     ok: true, show: 'score_and_right_wrong', valid: true, session_id: String(s.set_id), title: mp ? mp.title : setTitle_(s), date: dateStr_(s.submitted_at),
     first_try: { right: first, n: n }, best: { right: best, n: n }, groups: groups, types: types,
     review: mp ? mp.parts.map(function (p) { return { part: p.part, title: p.title, questions: p.rows.slice().sort(function (a, b) { return Number(a.order) - Number(b.order); }).map(function (r) { var x = ref(r); x.no = Number(r.order); return x; }) }; })
-               : [{ part: SET_PART, title: setTitle_(s), questions: allRows.map(function (r) { var x = ref(r); x.no = Number(r.order); if (pwt && slowHelp_(r)) x.nc = 1; return x; }) }]
+               : [{ part: SET_PART, title: setTitle_(s), questions: allRows.map(function (r) { var x = ref(r); x.no = Number(r.order); if (pwt && asTeacher && slowHelp_(r)) x.nc = 1; return x; }) }]
   };
   // fix wrong answers (§3): items not right on try 1 that are neither fixed nor locked
   v.kind = String(s.kind || 'practice');
@@ -101,12 +101,12 @@ function resultCore_(s, rows, asTeacher, mp) {
 function pwtSummary_(s, rows, asTeacher) {
   var tr = {}; readTable_('Tries').rows.forEach(function (t) { if (String(t.set_id) === String(s.set_id)) (tr[String(t.qid)] = tr[String(t.qid)] || []).push(t); });
   var qc = {}; if (asTeacher) questionRows_().forEach(function (r) { qc[String(r.qid)] = clean_(r.code); });
-  var cnt = rows.filter(function (r) { return !slowHelp_(r); }), secs = 0;        // #130 slow-helped rights: listed, counted nowhere
+  var cnt = rows.filter(function (r) { return !asTeacher || !slowHelp_(r); }), secs = 0;   // #130 slow-helped rights: listed, counted nowhere (#131: teacher only)
   var right = cnt.filter(function (r) { return Number(r.try1_correct) === 1; }).length;
   var qs = rows.map(function (r) {
     var ts = (tr[String(r.qid)] || []).sort(function (a, b) { return Number(a.try_no) - Number(b.try_no); }).map(function (t) { return { a: clean_(t.answer), ok: Number(t.correct) === 1 }; });
     if (!ts.length && clean_(r.try1_answer)) ts = [{ a: clean_(r.try1_answer), ok: Number(r.try1_correct) === 1 }];
-    var st = slowHelp_(r) ? 'slow' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : !ts.length ? 'blank' : 'wrong';
+    var st = asTeacher && slowHelp_(r) ? 'slow' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : !ts.length ? 'blank' : 'wrong';
     var t = Number(r.time_total_sec) || 0; secs += t;
     var o = { no: Number(r.order), qid: String(r.qid), skill: skillName_(clean_(r.skill)) || clean_(r.skill), sub: subskillName_(clean_(r.subskill)) || '', tries: ts, status: st, t: Math.round(t) };
     if (asTeacher) o.code = qc[String(r.qid)] || '';
