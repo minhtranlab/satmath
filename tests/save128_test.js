@@ -1,6 +1,6 @@
 // #128 (copied from Math Gym #77 optional part + v0.18) safe save on slow networks:
 //  - numbered tries: a try the server already has (the reply was lost, the page sent it again) → the saved result ("dup"),
-//    nothing written — Practise with teacher (pwtCheck) and Fix (checkTry);
+//    nothing written — Practice with teacher (pwtCheck) and Fix (checkTry);
 //  - the page retries quietly (1.5 / 4 / 8 / 15 / 30 s) with "Saving…" → "Saving… (slow connection)", saves chained in order;
 //  - the student's current pick for the teacher is also kept in the script properties (survives a cache wipe), deleted at End.
 const { makeGas } = require('./server');
@@ -21,7 +21,7 @@ console.log('[server: numbered tries]');
   G.fresh(); const r1 = G.call('pwtCheck', [SC, sid, q, wrong, 20, 1]);
   G.fresh(); const r1b = G.call('pwtCheck', [SC, sid, q, wrong, 20, 1]);
   check(r1.ok && !r1.correct && !r1.dup && r1b.ok && r1b.dup && r1b.correct === false && r1b.n_tries === 1 && tries().length === 1 && resp().length === 1,
-    'Practise with teacher: try 1 sent twice (lost reply) → the second is "dup" with the saved result; 1 Tries row, 1 Responses row');
+    'Practice with teacher: try 1 sent twice (lost reply) → the second is "dup" with the saved result; 1 Tries row, 1 Responses row');
   G.fresh(); const r2 = G.call('pwtCheck', [SC, sid, q, key, 30, 2]);
   G.fresh(); const r2b = G.call('pwtCheck', [SC, sid, q, key, 30, 2]);
   check(r2.correct && !r2.dup && r2b.dup && r2b.correct && r2b.status === 'fixed' && r2b.can_next && tries().length === 2 && Number(resp()[0].n_tries) === 2,

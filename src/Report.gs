@@ -16,7 +16,7 @@ var TYPES_ = [
   { key: 'FAST_WRONG', status: 'wrong', badge: 'R', label: 'Rushed and wrong', meaning: 'Answered quickly and got it wrong. Read the question again slowly.' },
   { key: 'SLOW_WRONG', status: 'wrong', badge: 'S', label: "Didn't know (slow and wrong)", meaning: 'Spent a long time and still got it wrong. Ask your teacher about it.' },
   { key: 'WRONG', status: 'wrong', badge: '', label: 'Wrong', meaning: 'Normal time, wrong answer.' },
-  { key: 'SLOW_RIGHT', status: 'right', badge: 'S', label: 'Slow but right', meaning: 'Right, but it took long. Practise to get faster.' },
+  { key: 'SLOW_RIGHT', status: 'right', badge: 'S', label: 'Slow but right', meaning: 'Right, but it took long. Practice to get faster.' },
   { key: 'BLANK', status: 'blank', badge: '', label: 'Blank', meaning: 'No answer.' }
 ];
 
@@ -36,13 +36,16 @@ function resultView_(s, rows, asTeacher) {
 function resultCore_(s, rows, asTeacher, mp) {
   rows = rows.slice().sort(function (a, b) { return (Number(a._m) || 0) - (Number(b._m) || 0) || Number(a.order) - Number(b.order); });
   var n = rows.length, pwt = String(s.kind) === PWT_KIND;
-  // #112 Practise with teacher: ONLY the first try counts (a later right = no credit; the teacher may have helped)
+  // #112 Practice with teacher: ONLY the first try counts (a later right = no credit; the teacher may have helped)
   var cred = function (r) { return Number(pwt ? r.try1_correct : r.best_correct) === 1; };
   var first = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length;
   var best = rows.filter(cred).length;
   var ref = function (r) {
     var o = { qid: String(r.qid), code: r._lab || 'Q' + r.order, status: pwt && String(r.profile) !== 'BLANK' ? (cred(r) ? 'right' : 'wrong') : qStatusOf_(r), badge: qBadge_(String(r.profile)) };
     if (asTeacher) { o.t = Math.round(Number(r.time_try1_sec) || 0); o.nm = normSec_(r); }     // #66 teacher: S · 2:35
+    var ck = toMs_(r.checked_at) && toMs_(r.checked_at) >= (toMs_(r.submitted_at) || 0);          // #129 Checked ✓ (teacher's mark)
+    if (r.asked && String(r.ask_status) === 'open' && !ck) o.a = 1;                                 // #129 "A": an open Ask
+    if (asTeacher && ck) o.ck = 1;
     return o;
   };
   // domain → skill → sub-skill
@@ -91,7 +94,7 @@ function resultCore_(s, rows, asTeacher, mp) {
   if (pwt) v.pwt = pwtSummary_(s, rows, asTeacher);                   // #114 the session summary: each question with the answers
   return v;
 }
-/** #114 Practise with teacher summary: right / wrong on the first try, each question with the student's answers (try by try) and
+/** #114 Practice with teacher summary: right / wrong on the first try, each question with the student's answers (try by try) and
  *  right / wrong / fixed, the time — like the assignment result; no SAT score. Codes for the teacher only. */
 function pwtSummary_(s, rows, asTeacher) {
   var tr = {}; readTable_('Tries').rows.forEach(function (t) { if (String(t.set_id) === String(s.set_id)) (tr[String(t.qid)] = tr[String(t.qid)] || []).push(t); });

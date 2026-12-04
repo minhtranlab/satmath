@@ -83,7 +83,7 @@ function mySkillsOf_(codeN, asTeacher) {
     var t = Number(r.time_try1_sec) || 0, nm = normSec_(r), away = Number(r.away_sec) || 0;
     return { set_id: String(r.set_id), qid: qid, order: Number(r.order) || 0, k: clean_(r.skill), ss: clean_(r.subskill), dif: /^[EMH]$/.test(d) ? d : '',
              ok: Number(r.try1_correct) === 1 ? 1 : 0, p: String(r.profile || ''), m: clean_(r.mistake_type), ms: ms, age: msDayAge_(ms, today),
-             t: t, extra: nm !== null && t ? t - nm : null, t_on: Math.max(0, t - away) };
+             t: t, extra: nm !== null && t ? t - nm : null, t_on: Math.max(0, t - (Number(r.time_rule) === 2 ? 0 : away)) };   // #129 rule 2: away already out
   });
   var A = ans.filter(function (a) { return a.age <= MS_.WINDOW; });
   var item = function (a, extra) {

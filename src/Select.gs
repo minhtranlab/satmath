@@ -539,7 +539,7 @@ function homeData(code) {
            focus: homeFocus_(codeN) };
 }
 /** #121 "Focus now" on the home page (moved from My skills): the same data — up to 3 skills, % at the difficulty that gave
- *  the position — each with Practise 5. */
+ *  the position — each with Practice 5. */
 function homeFocus_(codeN) {
   try {
     var m = mySkillsOf_(codeN);

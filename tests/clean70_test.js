@@ -6,7 +6,7 @@ const H = require('./h'); const { check } = H;
 const SRC = path.join(__dirname, '..', 'src');
 const all = fs.readdirSync(SRC).filter(f => /\.(html|gs)$/.test(f)).map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
 const GONE = ['Enter your student code to start', 'Your teacher gives you the code', 'You stay signed in on this device', 'Tick skills to give them in one assignment',
-  'Change anything, then Assign', 'weakest skills that count most', 'answers in the last', 'This week: +', 'Read the question twice', 'Practise for speed',
+  'Change anything, then Assign', 'weakest skills that count most', 'answers in the last', 'This week: +', 'Read the question twice', 'Practice for speed',
   'Time = time to your final answer', 'What your teacher saw', 'Tip:', 'The app makes the sign-in code', 'Copy it now and give it to the student',
   'Questions students asked you about', 'Untimed, like practice. Tick topics', 'Not enough answers yet to recommend skills', 'Nobody in this list has done this question',
   'Pick another period above', 'Questions you miss (or that take you long) come here', 'You can go back to any question in this', 'Need to stop for today?',

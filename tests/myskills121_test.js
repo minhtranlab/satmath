@@ -1,5 +1,5 @@
 // #121 My skills + the teacher's student page re-layout (Minh 02/12):
-//  student home: "Focus now" under "Practise by skill" (≤ 3, name · "45% at Medium" · Practise 5), hidden when empty;
+//  student home: "Focus now" under "Practice by skill" (≤ 3, name · "45% at Medium" · Practice 5), hidden when empty;
 //  My skills: My progress (top, wide) → This week's gains → Why I miss questions → My mistakes = a pie (slice / legend →
 //  panel: count + %, trend, Most in, See these questions) → Skill map; no Focus now there;
 //  teacher's student page: My progress + the pie side by side at the top (stacked on a phone), no Focus now, sets last.
@@ -37,8 +37,8 @@ const shot = (p, sel, name) => p.locator(sel).first().screenshot({ path: path.jo
       const p = (await E.newPage(dev)).page; let errs = 0; p.on('pageerror', e => { errs++; console.error(e.message); });
       await H.login(p, E.url, SC); await p.waitForSelector('#home-focus');
       const hf = await p.evaluate(() => { const f = document.querySelector('#home-focus'), pk = document.querySelector('#home-list .sm-pick, #home-list .sm-box, #home-list [class*="sm-c1"]'); const kids = [...document.querySelectorAll('#home-list > *')]; return { txt: f.innerText, idx: kids.indexOf(f), prev: kids[kids.indexOf(f) - 1] && kids[kids.indexOf(f) - 1].className, n: f.querySelectorAll('.hm-frow').length, five: f.querySelectorAll('[data-ms-prac]').length }; });
-      check(/Focus now/.test(hf.txt) && /46% at Medium/.test(hf.txt) && hf.n === hf.five && hf.n >= 1 && hf.n <= 3, dev + ': home "Focus now": ' + hf.n + ' row(s), name · "46% at Medium" · Practise 5');
-      check(/sm-/.test(hf.prev || ''), dev + ': right under the "Practise by skill" box (' + hf.prev + ')');
+      check(/Focus now/.test(hf.txt) && /46% at Medium/.test(hf.txt) && hf.n === hf.five && hf.n >= 1 && hf.n <= 3, dev + ': home "Focus now": ' + hf.n + ' row(s), name · "46% at Medium" · Practice 5');
+      check(/sm-/.test(hf.prev || ''), dev + ': right under the "Practice by skill" box (' + hf.prev + ')');
       check(await noSide(p), dev + ': home, no sideways scroll');
       if (dev === 'phone') { await p.$eval('#home-focus', e => e.scrollIntoView({ block: 'center' })); await sleep(150); await shot(p, '#home-focus', 'ms121_home_focus_phone'); await p.screenshot({ path: path.join(H.SHOTS, 'ms121_home_phone.png') }); }
       else { await p.$eval('#home-focus', e => e.scrollIntoView({ block: 'center' })); await sleep(150); await p.screenshot({ path: path.join(H.SHOTS, 'ms121_home_desktop.png') }); }
@@ -103,7 +103,7 @@ const shot = (p, sel, name) => p.locator(sel).first().screenshot({ path: path.jo
       check(!lay.focus, dev + ': no Focus now on the teacher page');
       check(lay.gains && lay.gains.top >= lay.rowBottom - 1 && /This week's gains/.test(lay.gains.txt) && /\+\d+ blocks?/.test(lay.gains.txt), dev + ': #122 "This week\'s gains" on the teacher page, right under the progress | pie row');
       check(lay.order.every((x, i) => x > 0 && (!i || x > lay.order[i - 1])), dev + ': order: stats → progress + pie → Recommended → Why + skills → sets (last: ' + lay.last + ')');
-      check(!!(await t.$('#t-my #ms-why')) && !!(await t.$('#t-my #ms-map')) && !!(await t.$('#t-p-go')) && !!(await t.$('#t-p-pwt')) && !!(await t.$('#t-p-ren')) && !!(await t.$('#t-p-asg')), dev + ': kept: Why I miss, the skills, What to go over, Practise with teacher, Rename, New assignment');
+      check(!!(await t.$('#t-my #ms-why')) && !!(await t.$('#t-my #ms-map')) && !!(await t.$('#t-p-go')) && !!(await t.$('#t-p-pwt')) && !!(await t.$('#t-p-ren')) && !!(await t.$('#t-p-asg')), dev + ': kept: Why I miss, the skills, What to go over, Practice with teacher, Rename, New assignment');
       await t.click('#t-mytop .mm-lr[data-mm="0"]'); await t.waitForSelector('#t-mytop #mm-pan');
       check(/See these questions/.test(await t.$eval('#t-mytop #mm-pan', e => e.innerText)), dev + ': teacher: the pie panel opens too');
       check(await noSide(t), dev + ': teacher page, no sideways scroll');
@@ -112,11 +112,11 @@ const shot = (p, sel, name) => p.locator(sel).first().screenshot({ path: path.jo
       if (dev === 'desktop1280') { await t.click('#t-mytop #mm-pan .mm-see'); await t.waitForSelector('#scr-test.going', { timeout: 10000 }); check(true, 'teacher: "See these questions" → those questions in Go over'); }
       check(errs === 0, dev + ': no page errors');
     }
-    // Focus now → Practise 5
+    // Focus now → Practice 5
     { const p = (await E.newPage('phone')).page; await H.login(p, E.url, SC); await p.waitForSelector('#home-focus [data-ms-prac]');
       await p.click('#home-focus [data-ms-prac]'); await p.waitForSelector('#scr-test.on #tb-title', { timeout: 15000 }); await sleep(500);
       G().fresh(); const st = G().table('Sets').filter(s => s.student_code === SC).slice(-1)[0];
-      check(st && st.kind === 'practice' && String(st.skill) === 'H.B' && Number(st.n) === 5, 'home Focus now → Practise 5 → a 5-question practice set of that skill'); }
+      check(st && st.kind === 'practice' && String(st.skill) === 'H.B' && Number(st.n) === 5, 'home Focus now → Practice 5 → a 5-question practice set of that skill'); }
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close();

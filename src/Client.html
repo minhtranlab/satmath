@@ -338,12 +338,12 @@
   function renderHome(r) {
     {
       var box = $('#home-list'); box.innerHTML = '';
-      $('#home-hello').textContent = 'Hi ' + (r.first_name || A.student.name || '') + '. ' + ((r.assignments || []).length ? 'Here is your homework.' : 'What do you want to practise?');
-      // #43 order (Minh 14 Nov): ① Assigned (focus card of mockup B, Pick up beside it) ② Practise by skill ③ Mixed Practice
+      $('#home-hello').textContent = 'Hi ' + (r.first_name || A.student.name || '') + '. ' + ((r.assignments || []).length ? 'Here is your homework.' : 'What do you want to practice?');
+      // #43 order (Minh 14 Nov): ① Assigned (focus card of mockup B, Pick up beside it) ② Practice by skill ③ Mixed Practice
       // ④ Review ⑤ History
       if (r.pwt) {                                                       // #110 the teacher started a session: at the very top
         var pc = el('article', { class: 'hz-focus pwt-card', id: 'pwt-card' });
-        pc.innerHTML = '<div><p class="hz-eyebrow">Practise with your teacher</p><h1>' + esc(r.pwt.scope) + '</h1>' +
+        pc.innerHTML = '<div><p class="hz-eyebrow">Practice with your teacher</p><h1>' + esc(r.pwt.scope) + '</h1>' +
           '<ul class="hz-facts"><li><b>One</b> question at a time</li>' + (r.pwt.answered ? '<li><b>' + r.pwt.answered + '</b> answered</li>' : '') + '</ul></div>';
         var pb = el('button', { class: 'hz-btn big', type: 'button', id: 'pwt-go' }, r.pwt.answered ? 'Continue' : 'Start');
         pb.onclick = function () { openPwt(r.pwt.session_id); };
@@ -377,14 +377,14 @@
       }
       if (side.firstChild) top.appendChild(side); else top.classList.add('solo');
       box.appendChild(top);
-      var h2r = el('div', { class: 'ms-h2row' }, '<h2 class="hz-h2">Practise by skill</h2>');     // #68 D (1A): My skills →
+      var h2r = el('div', { class: 'ms-h2row' }, '<h2 class="hz-h2">Practice by skill</h2>');     // #68 D (1A): My skills →
       var msb = el('button', { class: 'hz-btn ghost ms-entry', type: 'button', id: 'btn-myskills' }, 'My skills <span aria-hidden="true">→</span>');
       msb.onclick = function () { openSkills(); }; h2r.appendChild(msb); box.appendChild(h2r);
       box.appendChild(skillPicker(r));
-      if ((r.focus || []).length) {                                      // #121 Focus now: right under "Practise by skill"
+      if ((r.focus || []).length) {                                      // #121 Focus now: right under "Practice by skill"
         box.appendChild(el('section', { class: 'hm-focus', id: 'home-focus' }, '<span class="hm-fh">Focus now</span><div class="hm-flist">' + r.focus.map(function (f) {
           return '<div class="hm-frow"><span class="hm-fname">' + esc(f.name) + '</span><span class="hm-fat"><b>' + f.pct + '%</b> at ' + MS_LV[f.d] + '</span>' +
-            '<button type="button" class="hz-btn ghost hm-five" data-ms-prac="' + esc(f.k) + '" aria-label="Practise 5 questions of ' + esc(f.name) + '">Practise 5</button></div>';
+            '<button type="button" class="hz-btn ghost hm-five" data-ms-prac="' + esc(f.k) + '" aria-label="Practice 5 questions of ' + esc(f.name) + '">Practice 5</button></div>';
         }).join('') + '</div>'));
       }
       box.appendChild(mixedCard(r));
@@ -510,7 +510,7 @@
   }
   function msRender(d) { $('#ms-main').innerHTML = '<h1 class="ms-h1">My skills</h1>' + msHtml(d, {}); }
   /** The My skills blocks (#121 order): My progress (top, wide) · This week's gains · Why I miss questions · My mistakes
-   *  (pie) · Skill map. o.teacher: no gains box, no Practise buttons, tick boxes on the map; o.part 'top' = progress + pie
+   *  (pie) · Skill map. o.teacher: no gains box, no Practice buttons, tick boxes on the map; o.part 'top' = progress + pie
    *  side by side, 'rest' = why + map (the teacher's student page puts Recommended between them). */
   function msHtml(d, o) {
     var N = d.min_n, T = !!(o && o.teacher), part = (o && o.part) || 'all', h = '';
@@ -545,7 +545,7 @@
       return '<li class="ms-gup"><span>▲ ' + esc(u.name) + ': ' + MS_LV[u.from] + ' → ' + MS_LV[u.to] + '</span><em>' + esc(u.when) + '</em></li>';
     }));
     var gains = '<section class="ms-card ms-wide" id="ms-gains"><h2 class="ms-h2">This week\'s gains</h2>' +
-      (gl.length ? '<ul class="ms-glist">' + gl.join('') + '</ul>' : '<p class="ms-empty">No gains yet this week — practise to grow your map</p>') + '</section>';
+      (gl.length ? '<ul class="ms-glist">' + gl.join('') + '</ul>' : '<p class="ms-empty">No gains yet this week — practice to grow your map</p>') + '</section>';
     // Why I miss questions
     var y = d.why, wh = '<h2 class="ms-h2">Why I miss questions</h2>';
     if (d.n_all) {
@@ -569,7 +569,7 @@
         return '<div class="ms-lrow' + (T ? ' t' : '') + '" data-k="' + esc(k.k) + '">' + (T ? '<input type="checkbox" class="ms-ck" data-ms-ck="' + esc(k.k) + '" aria-label="Tick ' + esc(k.name) + '">' : '') +
           '<button type="button" class="ms-lbtn" data-ms-open="' + esc(k.k) + '" aria-label="' + esc(k.name) + ': ' + msLadLabel(k) + (g ? ', +' + g : '') + '"><span class="ms-lname">' + esc(k.name) + '</span>' + msLadder(k) + '</button>' +
           '<span class="ms-lg">' + (g ? '+' + g : '') + '</span>' +
-          (T ? '' : '<button type="button" class="ms-pr" data-ms-prac="' + esc(k.k) + '" aria-label="Practise 5 questions of ' + esc(k.name) + '">Practise</button>') + '</div>' +
+          (T ? '' : '<button type="button" class="ms-pr" data-ms-prac="' + esc(k.k) + '" aria-label="Practice 5 questions of ' + esc(k.name) + '">Practice</button>') + '</div>' +
           (T ? '<div class="ms-tdet" id="ms-tdet-' + esc(k.k).replace(/\./g, '-') + '" hidden></div>' : '');
       }).join('');
     });
@@ -615,14 +615,14 @@
     box.innerHTML = msPieHtml(d, i); if (i === null) box.removeAttribute('data-sel'); else box.setAttribute('data-sel', i);
     var f = box.querySelector(i === null ? '.mm-lr' : '#mm-pan .mm-see'); if (f && i !== null) f.focus({ preventScroll: true });
   }
-  /** A skill: its blocks, % right first try by difficulty, every sub-skill (Practise 5 = practice by sub-skill). */
+  /** A skill: its blocks, % right first try by difficulty, every sub-skill (Practice 5 = practice by sub-skill). */
   function openSkillPage(kk) {
     var k = msK(kk), N = MS.d.min_n; if (!k) return;
     MS.k = kk; msWho();
     var g = (k.gain[MS.vs] || {}).g || 0;
     var h = '<h1 class="ms-h1">' + esc(k.name) + '</h1>' +
       '<div class="ms-skhead">' + msLadder(k, true) + (g ? '<span class="ms-lg">+' + g + '</span>' : '') + '</div>' + msSkillBody(k, N, false) +
-      '<div class="ms-pa"><button type="button" class="hz-btn" data-ms-prac="' + esc(kk) + '">Practise 5 · whole skill</button></div></section>';
+      '<div class="ms-pa"><button type="button" class="hz-btn" data-ms-prac="' + esc(kk) + '">Practice 5 · whole skill</button></div></section>';
     $('#sk-main').innerHTML = h; show('scr-skill'); window.scrollTo(0, 0);
   }
   /** E / M / H % + the sub-skills (the teacher view adds the sets under each, numbered 1, 2, 3 → Go over). Leaves the
@@ -636,7 +636,7 @@
       '<section class="ms-card"><h2 class="ms-h2">Sub-skills</h2><div class="ms-subs">' + k.subs.map(function (s) {
         var weak = s.n && s.pct < 80;
         return '<div class="ms-srow' + (teacher ? ' t' : '') + '"><i class="sm-dot ' + sdot(s) + '"></i><span class="ms-sname">' + esc(s.name) + (teacher && s.sets && s.sets.length ? '<span class="ms-sets">' + setBtns(s.sets) + '</span>' : '') + '</span><span class="ms-sval">' + (s.n ? s.pct + '%' + (s.n < N ? ' <em>· ' + s.n + ' q</em>' : '') : '<em>–</em>') + '</span>' +
-          (teacher ? '' : weak ? '<button type="button" class="ms-sp" data-ms-psub="' + esc(s.ss) + '">Practise 5</button>' : '<span class="ms-sp0"></span>') + '</div>';
+          (teacher ? '' : weak ? '<button type="button" class="ms-sp" data-ms-psub="' + esc(s.ss) + '">Practice 5</button>' : '<span class="ms-sp0"></span>') + '</div>';
       }).join('') + '</div>';
   }
   /** A list of exactly those questions (rushed / slow / one mistake type), newest first. */
@@ -1746,14 +1746,14 @@
     show('scr-result');
     var ds = res.domains || [], rank = { weak: 0, medium: 1, strong: 2 }, low = null;
     ds.forEach(function (d, i) { var w = String(d.word || '').toLowerCase(); if (w in rank && (low === null || rank[w] < rank[String(ds[low].word).toLowerCase()])) low = i; });
-    var line = { strong: 'You know this well.', medium: 'A good base. Keep practising.', weak: 'Practise this soon.' };
+    var line = { strong: 'You know this well.', medium: 'A good base. Keep practicing.', weak: 'Practice this soon.' };
     var h = brandBar('res-home', 'Back to home') + '<div class="page res-page pl-res"><h1>Your Placement Test</h1>' +
       '<p class="lead res-meta">' + esc(res.date || '') + (res.n ? ' · ' + res.n + ' questions' : '') + '</p>' +
       '<div class="pl-doms" id="pl-doms">' + ds.map(function (d, i) {
         var w = String(d.word || '').toLowerCase(), first = i === low && w !== 'strong';
         return '<div class="pl-dom ' + esc(w) + (first ? ' next' : '') + '"><span class="n">' + esc(d.name) + '</span>' +
           '<b class="w">' + (PL_ICON[w] || '') + esc(d.word || '–') + '</b>' +
-          '<span class="l">' + (first ? '<strong>Practise this next.</strong>' : esc(line[w] || '')) + '</span></div>';
+          '<span class="l">' + (first ? '<strong>Practice this next.</strong>' : esc(line[w] || '')) + '</span></div>';
       }).join('') + '</div>' +
       '<p class="lead">Thank you!</p></div>';
     $('#result-body').innerHTML = h;
@@ -1893,10 +1893,13 @@
   function qcell(status, badge) { return '<span class="rcell xs ' + status + '"><i class="rs">' + cellSym(status, badge) + '</i></span>'; }
   function qchip(q) { return '<button type="button" class="qchip ' + q.status + '" data-qid="' + esc(q.qid) + '"' + (q.t !== undefined ? ' title="' + esc(tTitle(q.t, q.nm)) + '"' : '') + '>' + esc(q.code) + (q.badge && q.t !== undefined ? ' <small>' + q.badge + ' ' + mmss(q.t) + '</small>' : '') + '</button>'; }
   var GRID_KEY = [['right', '', 'Right'], ['wrong', '', 'Wrong'], ['wrong', 'R', 'Rushed and wrong'], ['wrong', 'S', 'Didn\'t know (slow and wrong)'], ['right', 'S', 'Slow but right'], ['blank', '', 'Blank']];
-  function gridKeyHtml() { return '<div class="grid-key">' + GRID_KEY.map(function (k) { return '<span>' + qcell(k[0], k[1]) + k[2] + '</span>'; }).join('') + '</div>'; }
+  function gridKeyHtml(qs, teacher) {                                  // #129 + "A Asked" / "✓ Checked" when the grid has one
+    var a = (qs || []).some(function (q) { return q.a; }), c = teacher && (qs || []).some(function (q) { return q.ck; });
+    return '<div class="grid-key">' + GRID_KEY.map(function (k) { return '<span>' + qcell(k[0], k[1]) + k[2] + '</span>'; }).join('') +
+      (a ? '<span><b class="ra key">A</b>' + (teacher ? 'Asked the teacher' : 'You asked your teacher') + '</span>' : '') + (c ? '<span><b class="rck key">✓</b>Checked</span>' : '') + '</div>'; }
   function practiseHtml(x) {
     if (typeof x === 'string') return esc(x);
-    return esc(x.text) + (x.mode ? '<div class="pr-app">Practise: <mark class="app-mode">' + esc(x.mode) + '</mark> in the ' + esc(x.app || 'practice app') + '</div>' : '');
+    return esc(x.text) + (x.mode ? '<div class="pr-app">Practice: <mark class="app-mode">' + esc(x.mode) + '</mark> in the ' + esc(x.app || 'practice app') + '</div>' : '');
   }
   /** res = studentView_ (server, Report.gs): estimate, sections, skills, error types, practise, review grids. Never a key. */
   function renderResult(res) {
@@ -1909,7 +1912,7 @@
     var teacher = !!res.teacher;
     var h = brandBar('res-home', teacher ? 'Back to students' : 'Back to home') + '<div class="page res-page">';
     h += '<h1>' + (teacher ? esc(res.student) + ' — Results' : 'Your Results') + '</h1>';
-    if (res.first_try && res.pwt) { renderPwtSummary(res, h, teacher); return; }   // #114 Practise with teacher: the session summary
+    if (res.first_try && res.pwt) { renderPwtSummary(res, h, teacher); return; }   // #114 Practice with teacher: the session summary
     if (res.first_try) { // SAT Math Lib: First Try + Best Score, never a key
       h += '<p class="lead res-meta">' + esc(res.title || '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>' + (res.module ? modHeaderHtml(res) : '') +
         '<div class="sm-scores"><div class="sm-score" id="score-first"><div class="k">First Try</div><div class="v">' + res.first_try.right + '<small>/' + res.first_try.n + '</small></div><div class="s">right the first time</div></div>' +
@@ -1929,7 +1932,7 @@
     }
     return renderResultBody(res, h + '<p class="lead res-meta">' + esc(res.title || '') + (res.attempt ? ' · Attempt ' + res.attempt : '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>', teacher, true);
   }
-  /** #114 the summary of a Practise-with-teacher session (student after End, and the teacher): right / wrong on the first try,
+  /** #114 the summary of a Practice-with-teacher session (student after End, and the teacher): right / wrong on the first try,
    *  the time, each question with the answers try by try and right / wrong / fixed, results by skill; no SAT score. */
   function renderPwtSummary(res, h, teacher) {
     var P = res.pwt, ended = !teacher && A.pwtEndMsg === res.session_id;
@@ -1982,7 +1985,7 @@
     }
     // what to practise first: short tips + the practice-app mode (#24 C)
     if (res.practise && res.practise.length) {
-      h += '<h2 class="res-h">What to practise first</h2><ol class="res-list">' + res.practise.map(function (x) { return '<li>' + practiseHtml(x) + '</li>'; }).join('') + '</ol>';
+      h += '<h2 class="res-h">What to practice first</h2><ol class="res-list">' + res.practise.map(function (x) { return '<li>' + practiseHtml(x) + '</li>'; }).join('') + '</ol>';
     }
     // skills + the missed questions of each skill as chips (#24 D)
     if (res.valid && res.groups && res.groups.length) {
@@ -2016,8 +2019,8 @@
         h += '<div class="card res-part"><h3><span>' + esc(p.title || 'Part ' + p.part) + '</span><span>' + r + ' / ' + p.questions.length + '</span></h3><div class="rgrid">' +
           p.questions.map(function (q) {
             var tm = teacher && q.t !== undefined;                       // #66 the teacher sees the time under the cell (S / R: always)
-            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '')) + '"><span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
-              (tm ? '<span class="rtm' + (q.badge ? ' ' + q.badge : '') + '">' + mmss(q.t) + '</span>' : '') + '</button>'; }).join('') + '</div>' + gridKeyHtml() + '</div>';
+            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '') + (q.a ? ' · Asked' : '') + (q.ck ? ' · Checked' : '')) + '">' + (q.a ? '<b class="ra" aria-label="Asked">A</b>' : '') + (q.ck ? '<b class="rck" aria-label="Checked">✓</b>' : '') + '<span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
+              (tm ? '<span class="rtm' + (q.badge ? ' ' + q.badge : '') + '">' + mmss(q.t) + '</span>' : '') + '</button>'; }).join('') + '</div>' + gridKeyHtml(p.questions, teacher) + '</div>';
       });
     }
     h += '</div>';
@@ -2114,7 +2117,7 @@
   function fixBar(q) {
     var bar = $('#view-bar'), max = VW.d.max_tries || 3, mcq = q.type !== 'spr';
     VW.t0[q.qid] = Date.now();
-    if (VW.pwt) { pwtBar(q); return; }                               // #110 Practise with teacher
+    if (VW.pwt) { pwtBar(q); return; }                               // #110 Practice with teacher
     var state = q.status === 'fixed' ? '<span class="rv-st right">✓ Fixed</span>' :
                 q.status === 'locked' ? '<span class="rv-st wrong">Locked — added to your Review list.</span>' :
                 '<span class="muted">' + (mcq ? 'Try ' + (q.n_tries + 1) + ' of ' + max : 'Try ' + (q.n_tries + 1) + ' · no limit for grid-in') + '</span>';
@@ -2128,11 +2131,11 @@
     fixPrefetch(q);
     var ab = $('#btn-fix-ask'); if (ab) ab.onclick = function () { toggleAsk(q.qid); fixBar(q); };
   }
-  /* ---------- #110 Practise with teacher (student): one question at a time on the Fix screen ----------
+  /* ---------- #110 Practice with teacher (student): one question at a time on the Fix screen ----------
      Check = try 1 (the first try), then fix tries like Practice; Next question after a try; the teacher picks or assigns. */
   function openPwt(sid) {
     var scr = $('#scr-test'); scr.classList.add('viewing', 'pwt'); scr.classList.remove('ro', 'going');
-    $('#tb-title').textContent = 'Practise with teacher'; var vb = $('#view-bar'); if (vb) vb.innerHTML = '';
+    $('#tb-title').textContent = 'Practice with teacher'; var vb = $('#view-bar'); if (vb) vb.innerHTML = '';
     show('scr-test'); view('v-wait');
     $('#v-wait').innerHTML = '<div class="page"><div class="spinner"></div><p class="lead center">Loading…</p></div>';
     call('pwtOpen', A.code, sid).then(function (d) { pwtShowQ(sid, d); }).catch(function (e) { toast(errMsg(e), 4000); pwtHome(); });
@@ -2157,14 +2160,14 @@
   }
   function pwtShowQ(sid, d) {
     if (d.ended) { pwtEnded(d); return; }
-    if (d.empty) { modal('Practise with teacher', esc(d.msg || ''), [{ label: 'OK', value: 1 }]).then(pwtHome); return; }
+    if (d.empty) { modal('Practice with teacher', esc(d.msg || ''), [{ label: 'OK', value: 1 }]).then(pwtHome); return; }
     var q = d.questions[0];
     A.viewBack = pwtHome;
     startViewer(d, sid, false, q.qid, true);
     VW.pwt = d.pwt || {}; VW.pwtSid = sid;
     pwtRemember(sid);
     $('#scr-test').classList.add('pwt');
-    $('#tb-title').textContent = 'Practise with teacher';
+    $('#tb-title').textContent = 'Practice with teacher';
     $('#btn-view-back').textContent = 'Home';
     if (q.status !== 'skipped') setTimeout(function () { pwtPeek(sid, q.qid); }, 700);   // #123 after it has rendered
   }
@@ -2426,7 +2429,7 @@
       if (G.undo && G.undo.qid === q.qid) h += '<button type="button" class="hz-link" id="go-undo">Undo</button>';
     }
     if (G.filter) h += '<label class="go-wo"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + '> Wrong only</label>';
-    if (!PRES) h += '<span class="go-end">' + goAskHtml(G, q) + goMkHtml(G, q) +   // #111 the open Ask + Resolve; #68 the mistake type, right before Details
+    if (!PRES) h += '<span class="go-end">' + goAskHtml(G, q) + goChkHtml(G, q) + goMkHtml(G, q) +   // #111 the open Ask + Resolve; #68 the mistake type, right before Details
       '<button type="button" class="btn-outline go-det" id="go-det">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>';
     var notes = [];
     if (m && m.placement) notes.push('Placement test item: the Placement forms keep their own levels — this level is for practice, Mixed and assignments.');
@@ -2434,8 +2437,8 @@
     if (notes.length) h += '<span class="go-note">' + notes.join(' ') + '</span>';
     $('#view-bar').innerHTML = h + foldBtn('top');                       // #114 fold the top bar to one thin line
     var one = G.rows ? goWho(G, q) : null, s1 = one && one.length === 1 ? one[0] : null;   // #66 one student: the time at once
-    var LIVE = G.o.live || null;                                         // #110 Practise with teacher: the Live view of one student
-    if (LIVE) $('#tb-title').textContent = 'Practise with teacher · Present';
+    var LIVE = G.o.live || null;                                         // #110 Practice with teacher: the Live view of one student
+    if (LIVE) $('#tb-title').textContent = 'Practice with teacher · Present';
     $('#fb-go').innerHTML = (s1 ? '<span class="go-time">Time ' + bdgT(s1.badge, s1.time_s, s1.norm_s, s1.total_s, s1.away_s) + '</span>' : '') +
       (LIVE ? '' : '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>') +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.key.join(' or ')) + '</b></span>' + (k.rationale_html ? '<button type="button" class="hz-link" id="go-rat">CB explanation</button>' : '')
@@ -2471,7 +2474,7 @@
     var u = $('#go-undo'); if (u) u.onclick = function () { goLevel(q, G.undo.back, true); };
     var w = $('#go-wrong'); if (w) w.onchange = function () { G.wrong = w.checked; goShow(G, q.qid); };
     var gd = $('#go-det'); if (gd) gd.onclick = function () { goDrawer(!G.drawer); };
-    if (!PRES) { goMkBind(G, q); goAskBind(G, q); }
+    if (!PRES) { goMkBind(G, q); goAskBind(G, q); goChkBind(G, q); }
     if (LIVE) pwtStripBind(G);
     if (LIVE && PRES) presZoomBind();
     if ($('#go-stu')) $('#go-stu').onclick = function () {
@@ -2507,7 +2510,7 @@
     });
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.fold-btn[data-fold]'); if (!b) return; e.preventDefault(); var k = b.getAttribute('data-fold'); foldSet(k, !foldGet(k)); });
-  /* ---------- #118 Practise with teacher · Present: the strip = Refresh + "Q<n> · updated hh:mm:ss" only ----------
+  /* ---------- #118 Practice with teacher · Present: the strip = Refresh + "Q<n> · updated hh:mm:ss" only ----------
      (status, the key, Up next, Assign next, level, Skip and End live on the Control screen — TeacherPage.html) */
   function pwtStrip(L) {
     return '<div class="gl-row" id="go-live"><span class="gl-btns"><button type="button" class="btn-outline" id="gl-ref">Refresh</button></span>' +
@@ -2591,6 +2594,22 @@
       var list = a.done.slice(); G.resHere[q.qid] = [];
       list.forEach(function (s) { window.SMLT.resolve(a.row, s, true, again); });
     };
+  }
+  /* ---------- #129 Checked ✓ in the go-over top bar (Minh's design): ONE mark per question per student — green everywhere,
+     the open Ask resolved, the "A" gone. Several students (a class list): all of them. Tap again = Undo (in place). */
+  function goChk(G, q) {
+    if (!G.rows || !window.SMLT || !window.SMLT.check) return null;
+    var row = G.rows.filter(function (r) { return r.qid === q.qid; })[0]; if (!row) return null;
+    var st = row.students.filter(function (s) { return s.code; }); if (!st.length) return null;
+    return { row: row, on: st.every(function (s) { return s.checked; }) };
+  }
+  function goChkHtml(G, q) {
+    var c = goChk(G, q); if (!c) return '';
+    return '<button type="button" class="go-ck' + (c.on ? ' on' : '') + '" id="go-ck" aria-pressed="' + c.on + '" title="' + (c.on ? 'Checked · tap to undo' : 'Mark as checked') + '">✓ ' + (c.on ? 'Checked' : 'Check') + '</button>';
+  }
+  function goChkBind(G, q) {
+    var c = goChk(G, q), b = $('#go-ck'); if (!c || !b) return;
+    b.onclick = function () { window.SMLT.checkRow(c.row, !c.on, function () { if (VW && VW.go === G) goRefresh(); }); };
   }
   /* ---------- #68 mistake type in the go-over top bar ----------
      One student wrong / blank on try 1 → "Mistake [select]" (saved at once, "Saved ✓ · Undo" 5 s, keys 1–7).
@@ -2750,12 +2769,18 @@
     var full = PEN.cvs.length === 1, r = window.devicePixelRatio || 1;
     PEN.cvs.forEach(function (c) {
       var h = c.parentNode; if (!h) return;
+      // #129 a split pane (grid-in directions / passage) sits INSIDE the zoomed question (#qwrap, CSS zoom): its canvas is zoomed
+      // with the content, so it is drawn at zoom × the screen's pixel ratio (sharp) and its ink needs no extra scaling.
+      c._zin = !!(c.closest && c.closest('#qwrap'));
+      var sc = r * (c._zin ? penZ() : 1);
       c.style.display = 'none'; var w = full ? h.clientWidth : h.scrollWidth, ht = Math.max(h.scrollHeight, h.clientHeight); c.style.display = '';
-      if (c._w === w && c._h === ht) return;
-      c._w = w; c._h = ht; c.style.width = w + 'px'; c.style.height = ht + 'px'; c.width = Math.round(w * r); c.height = Math.round(ht * r);
+      if (c._w === w && c._h === ht && c._s === sc) return;
+      c._w = w; c._h = ht; c._s = sc; c.style.width = w + 'px'; c.style.height = ht + 'px'; c.width = Math.round(w * sc); c.height = Math.round(ht * sc);
     });
     penDraw();
   }
+  /** #129 how much a stroke's stored points are scaled now: 1 on a zoomed pane (CSS zoom scales it), else the zoom change. */
+  function penK(s) { var c = PEN.cvs[s.pane]; return c && c._zin ? 1 : penZ() / (s.z || 1); }
   /** #126 where the question sits on a canvas (canvas px): on the one full-width canvas the centred question column moves
    *  when the zoom changes, so ink is kept relative to it; on split panes the pane's own top-left (0, 0). */
   function penAnchor(pane) {
@@ -2765,7 +2790,7 @@
     return { x: (br.left - cr.left) * k, y: (br.top - cr.top) * k };
   }
   function penPts(s) {                                                   // canvas coordinates
-    var k = penZ() / (s.z || 1);
+    var k = penK(s);
     if (s.ax === undefined) return s.pts.map(function (q) { return [q[0] * k, q[1] * k]; });
     var a = penAnchor(s.pane);                                           // #126 scaled around the question, so the ink follows a zoom
     return s.pts.map(function (q) { return [a.x + (q[0] - s.ax) * k, a.y + (q[1] - s.ay) * k]; });
@@ -2777,13 +2802,13 @@
     return b && { l: b.l - 8, t: b.t - 8, r: b.r + 8, b: b.b + 8 };
   }
   function penDraw() {
-    var r = window.devicePixelRatio || 1, z = penZ();
+    var z = penZ();
     PEN.cvs.forEach(function (c, i) {
       if (!c._w) return;
-      var g = c.getContext('2d');
+      var g = c.getContext('2d'), r = c._s || window.devicePixelRatio || 1;
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, c._w, c._h);
-      var path = function (x, s, col) {
-        var p = penPts(s), hl = !!PEN_HL[s.c], k = z / (s.z || 1);
+      var path = function (x, s, col) {                                 // #129 a zoomed pane: the width is set at the zoom it was drawn at
+        var p = penPts(s), hl = !!PEN_HL[s.c], k = c._zin ? 1 / (s.z || 1) : z / (s.z || 1);
         x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col;
         x.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * k;
         x.beginPath(); x.moveTo(p[0][0], p[0][1]);
@@ -2832,7 +2857,9 @@
   }
   function penBind(c, pane) {
     var cur = null;
-    var at = function (e) { var b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    // #129 the pointer in the canvas's own (CSS) pixels: on a zoomed pane the screen rectangle is zoom × bigger (CSS zoom).
+    var at = function (e) { var b = c.getBoundingClientRect(), kx = b.width ? (c._w || b.width) / b.width : 1, ky = b.height ? (c._h || b.height) / b.height : 1;
+      return [(e.clientX - b.left) * kx, (e.clientY - b.top) * ky]; };
     var erase = function (p) {
       var hit = PEN.strokes.filter(function (s) { return s.pane === pane && penPts(s).some(function (q) { return Math.abs(q[0] - p[0]) < 12 && Math.abs(q[1] - p[1]) < 12; }); });
       if (!hit.length) return;
@@ -2868,7 +2895,7 @@
         var bx = penBox(PEN.sel), dx = p[0] - cur.x, dy = p[1] - cur.y;
         if (bx) { dx = Math.max(-bx.l, Math.min(c._w - bx.r, dx)); dy = Math.max(-bx.t, Math.min(c._h - bx.b, dy)); }
         cur.x += dx; cur.y += dy;
-        PEN.sel.forEach(function (s) { var k = (s.z || 1) / penZ(); s.pts.forEach(function (q) { q[0] += dx * k; q[1] += dy * k; }); });
+        PEN.sel.forEach(function (s) { var k = 1 / penK(s); s.pts.forEach(function (q) { q[0] += dx * k; q[1] += dy * k; }); });
         penDraw(); return;
       }
       if (cur.lasso) { PEN.lasso.push(p); penDraw(); return; }
@@ -3264,7 +3291,7 @@
     if (A.st && !$('#scr-test').classList.contains('present')) A.viewZoom = A.st.zoom;   // #126 the Present zoom stays with Present
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'fixing', 'going', 'present', 'snap-ok');
     var wasFix = VW && VW.fix, sid = VW && VW.sid, g = VW && VW.go;
-    if (VW && VW.pwt) {                                                 // #110 Practise with teacher → home (the session stays open)
+    if (VW && VW.pwt) {                                                 // #110 Practice with teacher → home (the session stays open)
       if (A.home && A.home.pwt) A.home.pwt.answered = VW.pwt.answered || A.home.pwt.answered;   // the card says Continue at once
       penSet(false); penRemove(); PEN.qid = null; scr.classList.remove('pwt', 'fixing');
       VW = null; A.view = null; A.st = null; A.test = null; A.profile = null; built = null; A.viewBack = null; A.homeAt = 0; showHome(); return;

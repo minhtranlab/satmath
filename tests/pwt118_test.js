@@ -1,4 +1,4 @@
-// #118 Practise with teacher: two teacher screens (from Math Gym #29) — Present (the screen shared with the student, iPad)
+// #118 Practice with teacher: two teacher screens (from Math Gym #29) — Present (the screen shared with the student, iPad)
 // and Control (the teacher's phone) — each read ONLY on its own Refresh (read-only, #117); + #117 follow-ups:
 //  - Present: the question as the student sees it (wrong try crossed out, the current choice marked), pen, Show answer;
 //    NO key in the page (or in its server answers) before Show answer, no status / code / level / Up next / Skip / End;
@@ -163,7 +163,7 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     const cp = (await E.newPage('desktop1280')).page; cp.on('pageerror', () => errs++);
     await H.login(cp, E.url, T); await cp.waitForSelector('[data-class="' + cl.class_id + '"]'); await cp.click('[data-class="' + cl.class_id + '"]');
     await cp.waitForSelector('.t-pwt-live [data-ctl]', { timeout: 15000 });
-    check(/Practising now: Test Student/.test(await cp.$eval('.t-pwt-live', e => e.innerText)) && (await cp.$$('.t-pwt-live [data-pres]')).length === 1 && /Practise with teacher/.test(await cp.$eval('#t-pwt', e => e.textContent)), 'class screen: "Practising now: <name>" + Present + Control (+ Practise with teacher to start one)');
+    check(/Practicing now: Test Student/.test(await cp.$eval('.t-pwt-live', e => e.innerText)) && (await cp.$$('.t-pwt-live [data-pres]')).length === 1 && /Practice with teacher/.test(await cp.$eval('#t-pwt', e => e.textContent)), 'class screen: "Practicing now: <name>" + Present + Control (+ Practice with teacher to start one)');
     await shot(cp, 'pwt118_class_practising_now');
     await cp.click('.t-pwt-live [data-ctl]'); await cp.waitForSelector('#pc .pc-who'); check(/Test Student/.test(await cp.$eval('#pc-main', e => e.innerText)), 'class screen → Control of that student');
     G().fresh(); G().call('pwtEnd', [T, sid2]);

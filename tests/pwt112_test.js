@@ -1,4 +1,4 @@
-// #112 Practise with teacher v2 (as kept by #114 v3): Next only after the student's own RIGHT answer; MCQ no lock (keep
+// #112 Practice with teacher v2 (as kept by #114 v3): Next only after the student's own RIGHT answer; MCQ no lock (keep
 // trying); ONLY the first try counts (result, Best = First Try, skills, the session level rule); "Up next" = the 3 the app plans,
 // skill / level / Swap per slot. (#112's "Show answer to student" + the 3 s check were removed by #114 — see pwt114_test.js.)
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;

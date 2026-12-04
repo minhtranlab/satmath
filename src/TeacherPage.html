@@ -234,10 +234,10 @@
     var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(r.target.title) + '</h1>' +
       '<div class="t-chips">' + r.members.map(function (m) { return '<button type="button" class="t-chip" data-prof="' + esc(m.code) + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>' +
       '<div class="t-actions">' + (isCls ? (clsRow() && !clsRow().active ? '<button class="btn-blue" type="button" id="t-restore-cl">Restore class</button>' : '<button class="btn-outline" type="button" id="t-arch-cl">Archive class</button><button class="btn-outline" type="button" id="t-edit-cl">Edit class</button>') : '') +
-      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">Practise with teacher</button>' : '') + refreshBtn() + '</div></div>';
+      (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">Practice with teacher</button>' : '') + refreshBtn() + '</div></div>';
     if ((r.pwt || []).length) h += '<div class="t-pwt-live">' + r.pwt.map(function (l, i) {   // #118 practising now: Present / Control
       var m = r.members.filter(function (x) { return x.code === l.student_code; })[0], nm = m ? m.name : l.student_code;
-      return '<span class="t-pwt-one"><span>Practising now: <b>' + esc(nm) + '</b></span>' + pwtBtns(l.session_id, nm, 't-c' + i) + '</span>';
+      return '<span class="t-pwt-one"><span>Practicing now: <b>' + esc(nm) + '</b></span>' + pwtBtns(l.session_id, nm, 't-c' + i) + '</span>';
     }).join('') + '</div>';
     h += '<div class="t-bar"><label>Look at <select id="t-scope" class="field">' + r.scopes.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === r.scope ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select></label>' +
       '<input id="t-search" class="field" placeholder="Find a question: E326, M12, CB id…" autocomplete="off" value="' + esc(T.filter) + '"></div>';
@@ -290,13 +290,18 @@
     var f = T.filter.toUpperCase();
     return T.cv.rows.filter(function (q) { return !f || [q.code, q.qid, q.cb_id].some(function (x) { return String(x || '').toUpperCase().indexOf(f) >= 0; }); });
   }
+  /** #129 the green ✓ of a row / student: one Checked mark per question per student (the same everywhere). */
+  function ckBtn(on, attr) { return '<button type="button" class="t-ck' + (on ? ' on' : '') + '" ' + attr + ' aria-pressed="' + !!on + '" title="' + (on ? 'Checked · tap to undo' : 'Mark as checked') + '">✓<span>' + (on ? ' Checked' : ' Check') + '</span></button>'; }
+  /** #129 the row's summary from its live numbers (an Ask resolved by ✓ on this page drops "1 asked" at once). */
+  function sumText(q) { var b = [q.wrong1 + ' of ' + q.n + ' wrong']; if (q.asks) b.push(q.asks + ' asked'); if (q.extra) b.push(q.extra + q.n + ' tries'); if (q.slow) b.push(q.slow + ' slow'); return b.join(' · '); }
+  function todayShort() { var d = new Date(), m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return ('0' + d.getDate()).slice(-2) + ' ' + m[d.getMonth()]; }
   function rowHtml(q) {
-    return '<div class="t-row" data-q="' + esc(q.qid) + '" tabindex="0"><div class="t-rc">' + codeHtml(q.code, q.cb_id, true) + '</div>' +
-        '<div class="t-rm"><b>' + esc(q.subskill_name || q.skill_name) + '</b><span class="muted"> · ' + diffName(q.difficulty) + '</span><div class="t-sum">' + esc(q.summary) +
+    return '<div class="t-row' + (q.checked ? ' t-checked' : '') + '" data-q="' + esc(q.qid) + '" tabindex="0"><div class="t-rc">' + codeHtml(q.code, q.cb_id, true) + (q.date ? '<span class="t-rdate">' + esc(q.date) + '</span>' : '') + '</div>' +
+        '<div class="t-rm"><b>' + esc(q.subskill_name || q.skill_name) + '</b><span class="muted"> · ' + diffName(q.difficulty) + '</span><div class="t-sum">' + esc(sumText(q)) +
         (q.untagged ? ' · <span class="t-untag">' + q.untagged + ' untagged</span>' : '') + '</div></div>' +
         '<div class="t-rs">' + q.students.map(function (s) {
-          return '<span class="t-mini ' + (s.right1 ? 'right' : s.best ? 'fixed' : 'wrong') + '" title="' + esc(s.name + ' · ' + X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + esc(s.name.split(/\s+/)[0]) + (s.asked && s.ask_status === 'open' ? ' ?' : '') + (s.badge ? ' <b class="t-bt">' + s.badge + ' ' + X.mmss(s.time_s) + '</b>' : '') + '</span>';
-        }).join('') + '</div></div>';
+          return '<span class="t-mini ' + (s.right1 ? 'right' : s.best ? 'fixed' : 'wrong') + '" title="' + esc(s.name + ' · ' + X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + esc(s.name.split(/\s+/)[0]) + (s.asked && s.ask_status === 'open' ? ' <i class="t-amark" title="Asked">A</i>' : '') + (s.checked ? ' <i class="t-ckmark">✓</i>' : '') + (s.badge ? ' <b class="t-bt">' + s.badge + ' ' + X.mmss(s.time_s) + '</b>' : '') + '</span>';
+        }).join('') + ckBtn(q.checked, 'data-rck="' + esc(q.qid) + '"') + '</div></div>';
   }
   var GROUPS = { 1: 'Wrong on the first try', 2: 'Right on the first try, but asked', 3: 'Right, but slow', 4: 'Right, fast, nobody asked' };
   function renderTab() {
@@ -328,6 +333,10 @@
     rows = rows.concat(gone);
     tb.innerHTML = h;
     bindCopies(tb);
+    $$('[data-rck]', tb).forEach(function (b) { b.onclick = function (e) {
+      e.stopPropagation(); var row = rows.filter(function (x) { return x.qid === b.getAttribute('data-rck'); })[0]; if (!row) return;
+      checkRow(row, !row.checked, renderTab);
+    }; });
     $$('.t-row', tb).forEach(function (row) {
       row.onclick = function () { goList(rows, row.getAttribute('data-q')); };
       row.onkeydown = function (e) { if (e.key === 'Enter') goList(rows, row.getAttribute('data-q')); };
@@ -352,7 +361,7 @@
           if (!s) return '<td class="t-gc none"></td>';
           var path = s.tries.length ? s.tries.map(function (t) { return esc(t.a || '–'); }).join(' → ') : '–';
           return '<td class="t-gc ' + (s.right1 ? 'right' : s.best ? 'fixed' : 'wrong') + (gridKeep(s) ? '' : ' dim') + '"><span class="t-gpath">' + path + ' ' + (s.right1 ? '✓' : s.best ? '✓ later' : '✗') + '</span>' +
-            '<span class="t-gmeta" title="' + esc(X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + (s.badge ? '<b class="t-bt ' + s.badge + '">' + s.badge + '</b> ' : '') + X.mmss(s.time_s) + (s.away_s ? ' · left ' + s.away_s + ' s' : '') + (s.asked && s.ask_status === 'open' ? ' · ?' : '') + (s.mistake_type ? ' · <i class="t-tagdot" title="' + esc(s.mistake_type) + '"></i>' : '') + '</span></td>';
+            '<span class="t-gmeta" title="' + esc(X.tTitle(s.time_s, s.norm_s, s.total_s, s.away_s)) + '">' + (s.badge ? '<b class="t-bt ' + s.badge + '">' + s.badge + '</b> ' : '') + X.mmss(s.time_s) + (s.away_s ? ' · left ' + s.away_s + ' s' : '') + (s.checked ? ' · <i class="t-ckmark">✓</i>' : '') + (s.asked && s.ask_status === 'open' ? ' · <i class="t-amark" title="Asked">A</i>' : '') + (s.mistake_type ? ' · <i class="t-tagdot" title="' + esc(s.mistake_type) + '"></i>' : '') + '</span></td>';
         }).join('') + '</tr>';
       }).join('') + '</table></div>';
     tb.innerHTML = h;
@@ -465,10 +474,26 @@
   /** #111 Resolve / open again one Ask (go-over top bar, Details): the data on screen first, then the queue. */
   function resolveStu(row, s, reopen, again) {
     var oa = row.asks, ob = s.ask_by || '';
-    save({ fn: 'resolveAsk', args: [s.set_id, row.qid, !!reopen], label: reopen ? 'Open the Ask again' : 'Resolve',
+    save({ fn: 'resolveAsk', args: [s.ask_set || s.set_id, row.qid, !!reopen], label: reopen ? 'Open the Ask again' : 'Resolve',
       apply: function () { s.ask_status = reopen ? 'open' : 'resolved'; s.ask_by = reopen ? '' : 'teacher'; recount(row); if (again) again(); },
       undo: function () { s.ask_status = reopen ? 'resolved' : 'open'; s.ask_by = ob; row.asks = oa; if (again) again(); },
       done: function () { stale(/^(home|asks|cv\||prof\|)/); } });
+  }
+  /** #129 Checked ✓ of one student's answer to a question (all the student's answers to it): green everywhere, the open Ask
+   *  resolved; tapping ✓ again (Undo, in place) opens again only what the check resolved. */
+  function checkStu(row, s, on, again) {
+    var old = { ck: s.checked || '', ask: s.ask_status, by: s.ask_by || '' };
+    var put = function (ck, ask, by) { s.checked = ck; s.ask_status = ask; s.ask_by = by; recount(row); row.checked = row.students.every(function (x) { return x.checked; }) ? 1 : 0; if (again) again(); };
+    var res = on && s.asked && s.ask_status === 'open', reo = !on && s.ask_status === 'resolved' && s.ask_by === 'checked';
+    save({ fn: 'checkQuestion', args: [s.code, row.qid, !!on], label: on ? 'Checked ✓' : 'Undo Checked',
+      apply: function () { put(on ? (old.ck || todayShort()) : '', res ? 'resolved' : reo ? 'open' : old.ask, res ? 'checked' : reo ? '' : old.by); },
+      undo: function () { put(old.ck, old.ask, old.by); },
+      done: function () { stale(/^(home|asks|cv\||prof\||go\|)/); } });
+  }
+  function checkRow(row, on, again) {
+    row.students.filter(function (x) { return !!x.checked !== !!on && x.code; }).forEach(function (x) { checkStu(row, x, on, null); });
+    if (again) again();
+    toast(on ? 'Checked ✓ · tap ✓ again to undo' : 'Check removed', 2500);
   }
   /** #68 "Set all to …": every student who missed it, one server call. */
   function tagAll(row, list, type, again) {
@@ -485,12 +510,13 @@
     var types = (T.home && T.home.mistake_types) || [], ph = (T.home && T.home.mistake_placeholder) || '— choose a mistake type —';
     pin.innerHTML = '<h3 class="t-h3">Students</h3>' + row.students.map(function (s, i) {
       var tries = s.tries.length ? s.tries.map(function (t) { return '<span class="' + (t.ok ? 'ok' : 'no') + '">' + esc(t.a || '–') + '</span>'; }).join(' → ') : '<span class="no">blank</span>';
-      return '<div class="t-ps" data-i="' + i + '"><div class="t-psh"><b>' + esc(s.name) + '</b><span class="muted">' + esc(s.set_title) + ' · ' + esc(s.date) + '</span></div>' +
+      return '<div class="t-ps' + (s.checked ? ' t-checked' : '') + '" data-i="' + i + '"><div class="t-psh"><b>' + esc(s.name) + '</b><span class="muted">' + esc(s.set_title) + ' · ' + esc(s.date) + '</span>' + ckBtn(s.checked, 'data-dck="' + i + '"') + '</div>' +
         '<div class="t-pst">Tries: ' + tries + (s.locked ? ' <span class="t-red">locked</span>' : '') + ' · Time ' + X.bdgT(s.badge, s.time_s, s.norm_s, s.total_s, s.away_s) + (s.norm_s ? ' <span class="muted">normal ' + X.mmss(s.norm_s) + ' (' + Math.round(100 * s.time_s / s.norm_s) + ' %)</span>' : '') + (s.away_s ? ' · left the window ' + X.durStr(s.away_s) : '') + ' <span class="muted">' + esc(s.profile) + '</span></div>' +
         (s.asked ? '<div class="t-pask">Asked' + (s.ask_note ? ': “' + esc(s.ask_note) + '”' : '') + ' <button type="button" class="hz-link" data-resolve="' + i + '">' + (s.ask_status === 'resolved' ? 'Open again' : 'Resolve') + '</button>' + (s.ask_status === 'resolved' ? ' <span class="muted">(resolved)</span>' : '') + '</div>' : '') +
         '<div class="t-ptag"><select class="field" data-tag="' + i + '"><option value="">' + esc(ph) + '</option>' + types.map(function (t) { return '<option' + (t === s.mistake_type ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>' +
         '<input class="field" data-note="' + i + '" maxlength="300" placeholder="Note (optional)" value="' + esc(s.mistake_note) + '"><button type="button" class="btn-outline" data-save="' + i + '">Save</button></div></div>';
     }).join('');
+    $$('[data-dck]', pin).forEach(function (b) { b.onclick = function () { var s = row.students[+b.getAttribute('data-dck')]; checkStu(row, s, !s.checked, again); }; });
     $$('[data-save]', pin).forEach(function (b) { b.onclick = function () {
       var i = +b.getAttribute('data-save'), s = row.students[i], type = $('[data-tag="' + i + '"]', pin).value, note = $('[data-note="' + i + '"]', pin).value;
       tagStu(row, s, type, note, { again: again });
@@ -498,14 +524,14 @@
     }; });
     $$('[data-resolve]', pin).forEach(function (b) { b.onclick = function () {
       var s = row.students[+b.getAttribute('data-resolve')], reopen = s.ask_status === 'resolved', oa = row.asks;
-      save({ fn: 'resolveAsk', args: [s.set_id, row.qid, reopen], label: 'Resolve',
+      save({ fn: 'resolveAsk', args: [s.ask_set || s.set_id, row.qid, reopen], label: 'Resolve',
         apply: function () { s.ask_status = reopen ? 'open' : 'resolved'; if (!reopen && row.asks) row.asks--; if (reopen) row.asks++; again(); },
         undo: function () { s.ask_status = reopen ? 'resolved' : 'open'; row.asks = oa; again(); },
         done: function () { stale(/^(home|asks|cv\||prof\|)/); } });
     }; });
   }
 
-  /* ================= #110 Practise with teacher → #118 two teacher screens: Present + Control =================
+  /* ================= #110 Practice with teacher → #118 two teacher screens: Present + Control =================
      Start: student (class screen / profile) + skills or "Random — all skills" + start level → pwtStart → Control.
      Present (the screen shared with the student, iPad first): the student's open question as the student sees it (tries
        crossed out, the current choice marked) + pen, paper, Desmos / Reference, Show answer (teacherKey, on press only),
@@ -524,7 +550,7 @@
         '<label class="t-lab">Start level<select class="field" name="lv"><option value="E">Easy</option><option value="M" selected>Medium</option><option value="H">Hard</option></select></label>' +
         '<p class="t-lab">Skills</p><div class="t-checks pwt-sk"><label class="pwt-all"><input type="checkbox" name="all" value="*"> <b>Random — all skills</b></label>' +
         doms.map(function (d) { return '<p class="muted pwt-dom">' + esc(d) + '</p>' + sk.filter(function (x) { return x.domain === d; }).map(function (x) { return '<label><input type="checkbox" name="sk" value="' + esc(x.skill) + '"> ' + esc(x.name) + '</label>'; }).join(''); }).join('') + '</div>';
-      return dialog('Practise with teacher', html, [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Start', value: 1, check: function (v) { var ok = (v.all || []).length || (v.sk || []).length; if (!ok) toast('Pick skills or Random — all skills.', 2200); return ok; } }]).then(function (x) {
+      return dialog('Practice with teacher', html, [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Start', value: 1, check: function (v) { var ok = (v.all || []).length || (v.sk || []).length; if (!ok) toast('Pick skills or Random — all skills.', 2200); return ok; } }]).then(function (x) {
         if (!x.v) return;
         var who = x.vals.who || members[0].code, name = (members.filter(function (m) { return m.code === who; })[0] || members[0]).name;
         var skills = (x.vals.all || []).length ? ['*'] : x.vals.sk;
@@ -868,7 +894,7 @@
     {
       var s = r.student, t = r.totals, pct = function (a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; };
       var h = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><div class="t-head"><div><h1>' + esc(s.name) + '</h1><div class="muted">' + stuCode(s.code) + ' · ' + esc(s.classes || 'no class') + (s.active ? '' : ' · <b>off</b>') + '</div></div>' +
-        '<div class="t-actions">' + (r.pwt ? pwtBtns(r.pwt.session_id, s.name, 't-p') : '<button class="btn-blue" type="button" id="t-p-pwt">Practise with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
+        '<div class="t-actions">' + (r.pwt ? pwtBtns(r.pwt.session_id, s.name, 't-p') : '<button class="btn-blue" type="button" id="t-p-pwt">Practice with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
       h += '<div class="t-stats"><div><b>' + t.answers + '</b>answers</div><div><b>' + pct(t.first_try_right, t.answers) + '</b>first try</div><div><b>' + pct(t.best_right, t.answers) + '</b>best</div>' +
         '<div><b>' + t.tries + '</b>tries</div><div><b>' + t.time_min + '</b>minutes</div><div><b>' + r.review_open + '</b>in Review</div><div><b>' + r.asks_open + '</b>asked</div></div>';
       // #121 top: My progress + the mistakes pie side by side (stacked on a phone); then Recommended; then Why + the skills; the sets last
@@ -1333,7 +1359,7 @@
     var brand = $('#t-brand'); if (brand) { brand.onclick = function () { showHome(); }; brand.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showHome(); } }; }   // #97 logo = home
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel(); });
   }
-  window.SMLT = { pwt: function () { return { pre: PWT.pre ? { after: PWT.pre.after, qid: PWT.pre.qid, mode: PWT.pre.mode, hasKey: !!PWT.pre.key } : null, last: PWT.last || null }; }, deep: function (dl) { pwtDeep(dl); }, side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
+  window.SMLT = { pwt: function () { return { pre: PWT.pre ? { after: PWT.pre.after, qid: PWT.pre.qid, mode: PWT.pre.mode, hasKey: !!PWT.pre.key } : null, last: PWT.last || null }; }, deep: function (dl) { pwtDeep(dl); }, side: side, tag: tagStu, tagAll: tagAll, resolve: resolveStu, check: checkStu, checkRow: checkRow, mtypes: function () { return { types: (T.home && T.home.mistake_types) || [], ph: (T.home && T.home.mistake_placeholder) || '— choose a mistake type —' }; }, levelChanged: function () { stale(/^(cv\||go\||prof\||tree\||home)/); }, back: function () { if (!T.hist || T.hist.length < 2) return false; T.hist.pop(); T.backing = true; T.hist[T.hist.length - 1].go(); return true; }, init: init, openPlacement: function (id) { openPlacement(id); }, show: function () { X.nav('t-' + (T.view || 'home')); if (T.view === 'class' && T.cv) renderClass(); else if (T.view === 'profile' && T.pcode) openProfile(T.pcode); else showHome(); } };
   if (window.SMLX) init();
 })();
 </script>

@@ -95,7 +95,7 @@ console.log('[server: payloads — the key only on Show answer]');
     const isSpr = a.Q[a.qids[2]].type === 'spr';                       // a grid-in has no choice to mark (the draw is random)
     await page.$eval('#result-body [data-qid="' + a.qids[2] + '"]', e => e.click());
     await page.waitForSelector('#scr-test.going #go-show'); await waitMath(page);
-    let bar = await page.$eval('#scr-test', e => e.innerText);
+    let bar = await page.$eval('#scr-test', e => { const c = e.querySelector('#go-ck'); const t = e.innerText; return c ? t.replace(c.innerText, '') : t; });   // #129 the teacher's "✓ Check" button is not a mark
     check(!(await page.$('#scr-test .ch.rv-key')) && !/Correct answer|✓|✗/.test(bar) && !(await page.$('.ch-row.stu-pick')) && !(await page.$('#scr-test .ch.sel')), 'Report → go over: full test screen, no key, no correct mark, no student answer on open');
     check(await page.$eval('#go-wrong', e => e.checked) && /of 2/.test(await page.$eval('#nav-label', e => e.textContent)), '"Wrong only" ON by default → 2 questions (the wrong ones)');
     check(await page.$eval('#tool-calc', e => !e.classList.contains('hidden')) && await page.$eval('#tool-ref', e => !e.classList.contains('hidden')) && await page.$('#tool-annot'), 'Calculator, Reference, Annotate in the bar');

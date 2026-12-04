@@ -30,7 +30,7 @@ const chartOf = (page, root) => page.$eval(root + ' #ms-prog .ms-chart', svg => 
       rows(SC, 'H.B', 'H.B.1', 'E', 23, [1, 0, 1, 0]), rows(SC, 'H.B', 'H.B.1', 'E', 16, [1, 1, 0, 1]), rows(SC, 'H.B', 'H.B.1', 'E', 9, [1, 1, 1, 0]), rows(SC, 'H.B', 'H.B.1', 'E', 2, [1, 1, 1, 1]),
       rows(SC, 'H.B', 'H.B.2', 'M', 22, [0, 0, 1, 0]), rows(SC, 'H.B', 'H.B.2', 'M', 15, [1, 0, 1, 0]), rows(SC, 'H.B', 'H.B.2', 'M', 9, [1]), rows(SC, 'H.B', 'H.B.2', 'M', 1, [1, 1, 0, 1]),
       rows(SC, 'H.A', 'H.A.2', 'H', 17, [0, 1, 0]), rows(SC, 'H.A', 'H.A.2', 'H', 2, [1, 0, 1, 1])));
-    G().ctx.appendObjects_('Levels', [{ student_code: SC, skill: 'H.B', level: 'M', history: 'E→M ' + new Date(Date.now() - 3 * DAY).getDate() + ' Nov' }]);
+    G().ctx.appendObjects_('Levels', [{ student_code: SC, skill: 'H.B', level: 'M', history: 'E→M ' + new Date(Date.now() - 3 * DAY).getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date(Date.now() - 3 * DAY).getMonth()] } /* #129: the real month (the test said "Nov" and failed in December) */]);
     G().fresh();
     const d = G().call('mySkills', [SC]);
     check(d.weeks[2].M === null && d.weeks[1].H !== null && d.weeks[2].H === null && d.weeks[0].H === null && d.weeks[3].H !== null, 'data: Medium has no point 1 wk ago, Hard only 2 wk ago + this week');

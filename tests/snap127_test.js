@@ -1,5 +1,5 @@
 // #127 (copied from Math Gym) Snapshot: question + ink → PNG (Download / Share / press-and-hold), on the go-over, Present and the
-// student's Practise with teacher; no key in it unless shown. Tap-to-zoom figures: tap → full screen (double-tap / pinch / wheel),
+// student's Practice with teacher; no key in it unless shown. Tap-to-zoom figures: tap → full screen (double-tap / pinch / wheel),
 // × closes; with the pen on, the Pencil draws on the figure and the small zoom icon (above the pen layer) opens it.
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;
 const T = 'TEACH-FX-9';
@@ -39,8 +39,8 @@ const T = 'TEACH-FX-9';
     const i0 = await ink(); await s.click('#scr-test .q.on .fz-btn'); await s.waitForSelector('#figz.on', { timeout: 3000 });
     check(await ink() === i0, 'pen on: the zoom icon opens the figure and draws nothing');
     await s.click('#figz-x'); await sleep(100);
-    // ---------- Snapshot (student, Practise with teacher) ----------
-    check(await s.$eval('#tool-snap', e => getComputedStyle(e).display !== 'none' && e.getAttribute('title').startsWith('Snapshot')), 'the student\'s Practise with teacher screen has Snapshot (camera icon)');
+    // ---------- Snapshot (student, Practice with teacher) ----------
+    check(await s.$eval('#tool-snap', e => getComputedStyle(e).display !== 'none' && e.getAttribute('title').startsWith('Snapshot')), 'the student\'s Practice with teacher screen has Snapshot (camera icon)');
     const snapOk = async (pg) => {
       await pg.click('#tool-snap'); await pg.waitForSelector('#snap.on', { timeout: 20000 });
       return pg.evaluate(() => new Promise(res => {

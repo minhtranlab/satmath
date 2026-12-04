@@ -1,4 +1,4 @@
-// #123 Practise with teacher: seamless Next. While the student works on question N the page fetches the planned next
+// #123 Practice with teacher: seamless Next. While the student works on question N the page fetches the planned next
 // question's CONTENT (pwtPeek: no key, no explanation, read-only, once per question) and preloads its images. Next shows
 // it at once; pwtNext (lock, #117 rules) confirms it and sends the ENCODED key of the now open question only — Check
 // shows "Check …" until it arrives. A teacher change after the prefetch → the server's question wins (swap + a note if

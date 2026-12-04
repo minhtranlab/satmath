@@ -32,11 +32,13 @@ console.log('[server: time to the final answer]');
   const state = { v: 1, session_id: sp.set_id, current_part: 'P', phase: 'review', part_starts: { P: Date.now() - 800000 }, ended: {}, parts: { P: { cur: 4, ans, elim: {}, mark: {}, hl: {} } } };
   G.call('submit', ['FX-T01', sp.set_id, { state, events, ev_from: 0, copy: t.copy }]);
   const R = {}; G.table('Responses').forEach(r => { R[r.qid] = r; });
-  check(+R[q1].time_answer_sec === 30 && +R[q1].time_try1_sec === 30 && +R[q1].time_total_sec === 100, 'revisit without a change: 30 s to the answer (total 100 s kept)');
+  // #129 (Minh 04/12): time_try1_sec = ALL the time on the question (every visit, checking too) minus the time away on it;
+  // the time to the final answer stays in time_answer_sec (answering / checking split)
+  check(+R[q1].time_answer_sec === 30 && +R[q1].time_try1_sec === 70 && +R[q1].time_total_sec === 100 && +R[q1].time_rule === 2, '#129 revisit without a change: 30 s to the answer, time 100 − 30 away = 70 s (total 100 s kept)');
   check(+R[q2].time_answer_sec === 60 && +R[q2].time_total_sec === 70, 'changed on a revisit: counted up to the change → 60 s (total 70 s)');
   check(R[q3].profile === 'BLANK' && +R[q3].time_answer_sec === 0 && +R[q3].time_total_sec === 60, 'blank: 0 s answering, 60 s on a blank question');
-  check(R[q4].profile !== 'SLOW_RIGHT' && !/IDLE_LIKELY/.test(R[q4].flags) && +R[q4].time_answer_sec === 40 && +R[q4].time_total_sec === 400, 'right at 40 s, then 6 min checking: not Slow, not IDLE (pace reads 40 s)');
-  check(/GUESS_LIKELY/.test(R[q5].flags), 'answer after 5 s → GUESS_LIKELY');
+  check(+R[q4].time_answer_sec === 40 && +R[q4].time_try1_sec === 400 && +R[q4].time_total_sec === 400, '#129 right at 40 s, then 6 min checking: the time is 400 s (all on screen), 40 s to the answer kept');
+  check(!/GUESS_LIKELY/.test(R[q5].flags) && +R[q5].time_try1_sec === 40, '#129 answer after 5 s but 40 s on screen → not GUESS_LIKELY (time 40 s)');
   check(+R[q1].away_n === 1 && +R[q1].away_sec === 30 && !/LEFT_THEN_RIGHT/.test(R[q1].flags), 'left the window 30 s on Q1: recorded; no ⚠ in practice');
   const S = G.table('Sets').find(s => s.set_id === sp.set_id);
   check(+S.time_answer_min === 2.3 && +S.time_blank_min === 1 && +S.time_check_min === 7.9 && +S.away_n === 1 && +S.away_sec === 30 && S.away_at === 'Q1',
@@ -48,7 +50,7 @@ console.log('[server: time to the final answer]');
   const pr = G.call('studentProfile', ['TEACH-FX-9', 'FX-T01']).sets.find(x => x.set_id === sp.set_id);
   check(pr.away_n === 1 && pr.away_sec === 30 && pr.away_at === 'Q1' && pr.answer_min === 2.3, 'teacher profile: Sets row has answering time + "left 1× · 30 s · at Q1"');
   const tries = G.table('Tries').filter(x => x.set_id === sp.set_id && x.qid === q1);
-  check(tries.length === 1 && +tries[0].time_sec === 30, 'Tries (first try in the set): measured the new way (30 s)');
+  check(tries.length === 1 && +tries[0].time_sec === 70, 'Tries (first try in the set): measured the #129 way (70 s)');
   // old rows (no answering time column value) still read: pace falls back to the total
   const legacy = G.ctx.paceOf_([{ order: 1, time_total_sec: 50, profile: 'RIGHT', time_answer_sec: '' }]);
   check(legacy.answer_min === 0.8 && legacy.has_answer_time === false, 'old Responses rows (before #48): answering = total time, nothing breaks');

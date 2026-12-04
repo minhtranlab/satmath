@@ -1,4 +1,4 @@
-// #110 Practise with teacher: session create / end, scope pick (skills or Random — all skills), start level exactly, the
+// #110 Practice with teacher: session create / end, scope pick (skills or Random — all skills), start level exactly, the
 // Practice rule per 5 first tries, Assign next (code or skill + level), Live read on Refresh only (typing in the script cache,
 // not the Sheet), tries / credit like Practice + Fix, answers = normal Responses / Tries with the session id, the end = a
 // submitted set (normal result), keys never in a student payload except the open item's encoded key (#114: back again).
@@ -16,7 +16,7 @@ console.log('[server]');
   G.fresh(); const t1 = G.table('Teacher_Sessions').find(r => r.session_id === s1.session_id), set1 = G.table('Sets').find(r => r.set_id === s1.session_id);
   check(t1 && t1.status === 'live' && t1.start_level === 'H' && t1.level_now === 'H' && set1 && set1.kind === 'with_teacher' && set1.status === 'in_progress', 'start → Teacher_Sessions row (live, H) + a Sets row kind with_teacher (same id)');
   G.fresh(); const hd = G.call('homeData', ['FX-T01']);
-  check(hd.pwt && hd.pwt.session_id === s1.session_id && hd.pwt.scope === 'Linear functions' && !hd.open.some(o => o.set_id === s1.session_id), 'student home: the "Practise with your teacher" card (not in Pick up)');
+  check(hd.pwt && hd.pwt.session_id === s1.session_id && hd.pwt.scope === 'Linear functions' && !hd.open.some(o => o.set_id === s1.session_id), 'student home: the "Practice with your teacher" card (not in Pick up)');
   G.fresh(); let o = G.call('pwtOpen', ['FX-T01', s1.session_id]);
   const lvlOf = qid => String(X.libQuestions_([qid])[0].tags.difficulty);
   check(o.questions.length === 1 && lvlOf(o.questions[0].qid) === 'H' && X.libQuestions_([o.questions[0].qid])[0].tags.skill === 'H.B', 'first question: in the scope (H.B) at exactly the start level (Hard)');
@@ -56,7 +56,7 @@ console.log('[server]');
   G.fresh(); const setE = G.table('Sets').find(r => r.set_id === s1.session_id), tE = G.table('Teacher_Sessions').find(r => r.session_id === s1.session_id);
   check(en.submitted && setE.status === 'submitted' && +setE.n === 2 && +setE.first_try === 1 && +setE.best_score === 1 && tE.status === 'ended', 'End → set submitted (2 answered; the open one never tried is dropped), First Try 1, Best = First Try 1 (#112 only the first try counts); session ended');
   G.fresh(); const res = G.call('getResult', ['FX-T01', s1.session_id]);
-  check(res.ok !== false && /Practise with teacher/.test(JSON.stringify(res)), 'the normal result screen (title "Practise with teacher")');
+  check(res.ok !== false && /Practice with teacher/.test(JSON.stringify(res)), 'the normal result screen (title "Practice with teacher")');
   G.fresh(); check(G.call('pwtOpen', ['FX-T01', s1.session_id]).ended === true && !G.call('homeData', ['FX-T01']).pwt, 'after End: the student gets "ended"; no card on the home');
   G.fresh(); const rev = G.table('Review').filter(r => r.student_code === 'FX-T01' && r.qid === q1.qid);
   check(rev.length >= 1, 'the wrong first try went to Review (like Practice)');
@@ -93,7 +93,7 @@ console.log('[server]');
     const t = tp.page, s = sp.page;
     await H.login(t, E.url, T); await t.waitForSelector('[data-prof="FX-T01"]');
     await t.$eval('[data-prof="FX-T01"]', e => e.click()); await t.waitForSelector('#t-p-pwt');
-    check(/Practise with teacher/.test(await t.$eval('#t-p-pwt', e => e.textContent)), 'profile: "Practise with teacher" button');
+    check(/Practice with teacher/.test(await t.$eval('#t-p-pwt', e => e.textContent)), 'profile: "Practice with teacher" button');
     await t.click('#t-p-pwt'); await t.waitForSelector('#modal-root.on [name=sk]');
     check((await t.$$('#modal-root [name=sk]')).length === 19 && !!(await t.$('#modal-root [name=all]')) && await t.$eval('#modal-root [name=lv]', e => e.value) === 'M', 'dialog: 19 skills + "Random — all skills" + start level (Medium)');
     await shot(t, 'pwt110_start');
@@ -102,7 +102,7 @@ console.log('[server]');
     check(/Waiting for the student/.test(await t.$eval('#t-body', e => e.innerText)) && !!(await t.$('#pc-ref')) && !!(await t.$('#pc-asg')) && !!(await t.$('#pc-end')), 'Start → Control: waiting for the student (Refresh · Assign next · End)');
     // student
     await H.login(s, E.url, 'FX-T01'); await s.waitForSelector('#pwt-card');
-    check(/Practise with your teacher/i.test(await s.$eval('#pwt-card', e => e.innerText)) && /Linear functions/i.test(await s.$eval('#pwt-card', e => e.innerText)), 'student home: the card at the top (scope shown)');
+    check(/Practice with your teacher/i.test(await s.$eval('#pwt-card', e => e.innerText)) && /Linear functions/i.test(await s.$eval('#pwt-card', e => e.innerText)), 'student home: the card at the top (scope shown)');
     await shot(s, 'pwt110_student_home');
     await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check'); await waitMath(s); await sleep(300);
     check(await s.$eval('#tool-pen', e => getComputedStyle(e).display !== 'none') && !(await s.$eval('#tool-notes', e => getComputedStyle(e).display !== 'none')), 'student screen: one question + Check; the pen is there (Notes stay the teacher\'s)');
@@ -153,7 +153,7 @@ console.log('[server]');
     // End
     await t.click('#pc-end'); await t.waitForSelector('#modal-root.on'); await t.click('#modal-root .btns .btn-blue');
     await t.waitForSelector('#scr-result.on', { timeout: 15000 });
-    check(/Practise with teacher/.test(await t.$eval('#scr-result', e => e.innerText)), 'End → the teacher sees the normal result screen');
+    check(/Practice with teacher/.test(await t.$eval('#scr-result', e => e.innerText)), 'End → the teacher sees the normal result screen');
     await shot(t, 'pwt110_result');
     await s.click('#btn-check').catch(() => {});
     if (await s.$('#scr-test .q.on .ch-row .ch')) { await s.click('#scr-test .q.on .ch-row .ch'); await s.click('#btn-check').catch(() => {}); }

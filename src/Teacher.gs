@@ -175,8 +175,9 @@ function resolveTarget_(target) {
  *  2 right on try 1 but asked; 3 right but slow; 4 right, fast, nobody asked (folded). */
 function priorityOrder_(rows, single) {
   rows.forEach(function (r) { r.group = r.wrong1 > 0 ? 1 : r.asks > 0 ? 2 : r.slow_right > 0 ? 3 : 4; });
+  // #129 (Minh 04/12) newest first inside a group (a class list: the most students wrong first, then newest)
   return rows.sort(function (a, b) {
-    return a.group - b.group || b.wrong1 - a.wrong1 || (single ? b.still - a.still : 0) || b.asks - a.asks ||
+    return a.group - b.group || (single ? 0 : b.wrong1 - a.wrong1) || (b.date_ms || 0) - (a.date_ms || 0) || (single ? b.still - a.still : 0) || b.asks - a.asks ||
            b.extra - a.extra || b.slow - a.slow || String(a.code).localeCompare(String(b.code), undefined, { numeric: true });
   });
 }
@@ -200,8 +201,22 @@ function classView(code, target, scope, fresh) {
   else { var days = Number(scope.replace(/\D/g, '')) || 30; inScope = function (s) { return now - toMs_(s.submitted_at) <= days * 86400000; }; }
   var sets = allSets.filter(inScope), setIds = {}, setOf = {};
   sets.forEach(function (s) { setIds[String(s.set_id)] = 1; setOf[String(s.set_id)] = s; });
-  var resp = readTable_('Responses').rows.filter(function (r) { return setIds[String(r.set_id)]; });
-  var tries = {}; readTable_('Tries').rows.forEach(function (t) { if (setIds[String(t.set_id)]) (tries[t.set_id + '|' + t.qid] = tries[t.set_id + '|' + t.qid] || []).push(t); });
+  /* #129 every OPEN Ask of these students is in "What to go over", whatever the period picked and even when the student
+     answered the same question again later (Rosie 04/12: an Ask in an older assignment did not show under the newest one). */
+  var allIds = {}; allSets.forEach(function (x) { allIds[String(x.set_id)] = x; });
+  var allResp = readTable_('Responses').rows.filter(function (r) { return allIds[String(r.set_id)]; });
+  var askOf = {};
+  allResp.forEach(function (r) {
+    if (!(r.asked && String(r.ask_status) === 'open')) return;
+    var k = String(r.qid) + '|' + normCode_(r.student_code);
+    if (!askOf[k] || toMs_(r.submitted_at) >= toMs_(askOf[k].submitted_at)) askOf[k] = r;
+  });
+  var askRow = function (r) { return askOf[String(r.qid) + '|' + normCode_(r.student_code)] === r; };
+  var resp = allResp.filter(function (r) { return setIds[String(r.set_id)] || askRow(r); });   // the period + every open Ask
+  resp.forEach(function (r) { if (!setOf[String(r.set_id)]) setOf[String(r.set_id)] = allIds[String(r.set_id)]; });
+  var rKeys = {}; resp.forEach(function (r) { rKeys[r.set_id + '|' + r.qid] = 1; });
+  var chk = checkedMap_(allResp);                                     // #129 Checked ✓ per student + question
+  var tries = {}; readTable_('Tries').rows.forEach(function (t) { if (rKeys[t.set_id + '|' + t.qid]) (tries[t.set_id + '|' + t.qid] = tries[t.set_id + '|' + t.qid] || []).push(t); });
   var qrow = {}; questionRows_().forEach(function (r) { qrow[String(r.qid)] = r; });
   // latest answer of each student per question in scope
   var latest = {};
@@ -216,7 +231,7 @@ function classView(code, target, scope, fresh) {
       subskill: clean_(r.subskill) || clean_(Q.subskill), difficulty: String(Q.difficulty || r.difficulty || ''), type: String(Q.type || 'mcq'),
       n: 0, wrong1: 0, still: 0, asks: 0, extra: 0, slow: 0, slow_right: 0, untagged: 0, done_ms: 0, students: [] };
     var p = String(r.profile), right1 = Number(r.try1_correct) === 1, best = Number(r.best_correct) === 1, nt = Number(r.n_tries) || 0;
-    var ask = !!r.asked && String(r.ask_status) === 'open';
+    var ar = askOf[k] || null, ask = !!ar;                          // #129 an open Ask on any answer of this student to it
     o.n++; if (!right1) o.wrong1++; if (!best) o.still++; if (ask) o.asks++; o.extra += Math.max(0, nt - 1);
     if (p === 'SLOW_RIGHT' || p === 'SLOW_WRONG') o.slow++; if (p === 'SLOW_RIGHT') o.slow_right++;
     if (!right1 && !String(r.mistake_type || '').trim()) o.untagged++;
@@ -227,8 +242,11 @@ function classView(code, target, scope, fresh) {
       tries: tl.map(function (t) { return { a: clean_(t.answer), ok: Number(t.correct) === 1 }; }),
       try1: clean_(r.try1_answer), right1: right1, best: best, n_tries: nt, locked: isYes_(r.locked), time_s: Math.round(Number(r.time_try1_sec) || 0), away_s: Math.round(Number(r.away_sec) || 0),
       norm_s: normSec_(r), total_s: Math.round(Number(r.time_total_sec) || 0),   // #66 S · 2:35 · normal 1:10
-      pace: Number(r.pace_ratio) || null, profile: p, badge: qBadge_(p), flags: String(r.flags || ''), asked: !!r.asked, ask_by: clean_(r.resolved_by), ask_note: clean_(r.ask_note),
-      ask_status: String(r.ask_status || ''), mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note) });
+      pace: Number(r.pace_ratio) || null, profile: p, badge: qBadge_(p), flags: String(r.flags || ''),
+      asked: !!(ar || r.asked), ask_by: clean_((ar || r).resolved_by), ask_note: clean_((ar || r).ask_note), ask_set: String((ar || r).set_id),
+      ask_status: String((ar || r).ask_status || ''), ask_date: (ar || r).asked ? dateStr_((ar || r).ask_at || (ar || r).submitted_at) : '',
+      mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note), checked: chk[k] || '' });
+    o.date_ms = Math.max(o.date_ms || 0, toMs_(r.submitted_at) || 0, ar ? toMs_(ar.ask_at || ar.submitted_at) || 0 : 0);
   });
   var rows = priorityOrder_(Object.keys(byQ).map(function (k) { return byQ[k]; }), T.members.length === 1);
   /* #111 "Gone over": every student wrong on try 1 has a mistake tag AND no Ask on it is open (a new wrong answer or Ask
@@ -242,6 +260,8 @@ function classView(code, target, scope, fresh) {
     delete r.done_ms;
   });
   rows.forEach(function (r) {
+    r.date = r.date_ms ? fmtDate_(new Date(r.date_ms), 'dd MMM') : '';                     // #129 the date of the answer / Ask
+    r.checked = r.students.length && r.students.every(function (x) { return x.checked; }) ? 1 : 0;   // #129 Checked ✓ (every student)
     r.skill_name = skillName_(r.skill); r.subskill_name = subskillName_(r.subskill);
     var bits = [r.wrong1 + ' of ' + r.n + ' wrong'];
     if (r.asks) bits.push(r.asks + ' asked'); if (r.extra) bits.push(r.extra + r.n + ' tries'); if (r.slow) bits.push(r.slow + ' slow');
@@ -370,6 +390,36 @@ function ensureMistakeDropdown_() {
   var rule = SpreadsheetApp.newDataValidation().requireValueInList(types, true).setAllowInvalid(true).build();
   sh.getRange(2, col, Math.max(1, sh.getMaxRows() - 1), 1).setDataValidation(rule);
   return 'dropdown: ' + types.length + ' mistake types';
+}
+/* #129 Checked ✓ (Minh's design): ONE mark per question per student. Checking writes checked_at on every answer of the
+   student to that question and resolves its open Asks (resolved_by = checked); Undo clears it and opens again only the Asks
+   this mark resolved. A newer answer (after the check) shows unchecked again. */
+function checkedMap_(rows) {
+  var last = {}, at = {};
+  rows.forEach(function (r) {
+    var k = String(r.qid) + '|' + normCode_(r.student_code), ms = toMs_(r.submitted_at) || 0, c = toMs_(r.checked_at) || 0;
+    if (!last[k] || ms > last[k]) last[k] = ms;
+    if (c && (!at[k] || c > at[k])) at[k] = c;
+  });
+  var out = {}; Object.keys(at).forEach(function (k) { if (at[k] >= last[k]) out[k] = fmtDate_(new Date(at[k]), 'dd MMM'); });
+  return out;
+}
+function checkQuestion(code, sc, qid, on) {
+  requireTeacher_(code);
+  var lock = scriptLock_(); lock.waitLock(20000);
+  try {
+    var st = findStudent_(sc); if (!st) throw new Error('FORM: Student not found.');
+    var c = normCode_(st.student_code), now = nowIso_(), n = 0, asks = 0;
+    readTable_('Responses').rows.forEach(function (r) {
+      if (normCode_(r.student_code) !== c || String(r.qid) !== String(qid)) return;
+      var f = on ? { checked_at: now, checked_by: 'teacher' } : { checked_at: '', checked_by: '' };
+      if (on && r.asked && String(r.ask_status) === 'open') { f.ask_status = 'resolved'; f.resolved_at = now; f.resolved_by = 'checked'; asks++; }
+      if (!on && String(r.resolved_by) === 'checked' && String(r.ask_status) === 'resolved') { f.ask_status = 'open'; f.resolved_at = ''; f.resolved_by = ''; asks++; }
+      updateRow_('Responses', r._row, f); n++;
+    });
+    if (!n) throw new Error('FORM: Answer not found.');
+    return { ok: true, checked: on ? fmtDate_(new Date(toMs_(now)), 'dd MMM') : '', rows: n, asks: asks };
+  } finally { lock.releaseLock(); }
 }
 function resolveAsk(code, setId, qid, reopen) {
   requireTeacher_(code);

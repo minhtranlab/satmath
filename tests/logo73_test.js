@@ -1,5 +1,5 @@
 // #73 the new logo (design/logo/final/can-final): favicon files on the site wrapper, the web app favicon, the mark in the
-// teacher header (28 px), the student header (26 px) and above "Ready to practise?" (48 px).
+// teacher header (28 px), the student header (26 px) and above "Ready to practice?" (48 px).
 const fs = require('fs'), path = require('path');
 const H = require('./h'); const { check, shot } = H;
 /** Draw the element's background image on a canvas: how many pixels are really painted (a broken data URI paints none). */

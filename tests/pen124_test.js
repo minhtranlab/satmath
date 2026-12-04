@@ -1,7 +1,7 @@
 // #124 Pen bar = icons (set A, Minh 02/12): one Pen button (on ⇄ off, the bar stays open), Eraser · Select · Delete · Undo ·
 // Redo (new) · Clear drawing · Finger draws · Thin · Thick, colours on the right; each an icon with an English aria-label +
 // tooltip; the active tool lit; a colour / width / Eraser / Select turns the pen on; Redo re-applies the last undone action
-// (per question, cleared by a new stroke); the same bar in Go over, Present and the student's Practise with teacher.
+// (per question, cleared by a new stroke); the same bar in Go over, Present and the student's Practice with teacher.
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;
 const T = 'TEACH-FX-9';
 const ORDER = ['Pen', 'Eraser', 'Select', 'Delete', 'Undo', 'Redo', 'Clear drawing', 'Finger draws', 'Thin', 'Thick'];
@@ -75,7 +75,7 @@ const ORDER = ['Pen', 'Eraser', 'Select', 'Delete', 'Undo', 'Redo', 'Clear drawi
     await page.click('#tool-pen'); t0 = await tog(); check(t0.bar && t0.on, 'the top Pen tool again → bar open, pen on');
     await page.click('#btn-view-back'); await page.waitForSelector('#scr-teacher.on');
 
-    // the same bar for the student (Practise with teacher) and on Present
+    // the same bar for the student (Practice with teacher) and on Present
     G().fresh(); const SC = G().call('createStudent', [T, 'Pen Bar Kid (test)', []]).student_code;
     G().fresh(); const sid = G().call('pwtStart', [T, SC, ['*'], 'M']).session_id;
     G().fresh(); G().call('pwtAssign', [T, sid, { code: 'M9103' }]);
@@ -83,7 +83,7 @@ const ORDER = ['Pen', 'Eraser', 'Select', 'Delete', 'Undo', 'Redo', 'Clear drawi
     await H.login(s, E.url, SC); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check'); await waitMath(s);
     await s.click('#tool-pen'); await sleep(150);
     const sb = await s.$$eval('#pen-bar .pb-i', bs => bs.map(b => b.getAttribute('aria-label')));
-    check(JSON.stringify(sb) === JSON.stringify(ORDER), 'student (Practise with teacher): the same icon bar');
+    check(JSON.stringify(sb) === JSON.stringify(ORDER), 'student (Practice with teacher): the same icon bar');
     await s.click('#pen-tog'); await s.click('#pen-bar [data-pc="green"]');
     check(await s.$eval('#scr-test', e => e.classList.contains('pen-on')), 'student: pen off → a colour turns it on');
     await shot(s, 'pen124_student_pwt');

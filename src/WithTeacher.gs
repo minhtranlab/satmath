@@ -1,5 +1,5 @@
 /**
- * #110 "Practise with teacher" (Minh 30/11; idea + lessons from MSB v0.4 "Practise with teacher", written for SML).
+ * #110 "Practice with teacher" (Minh 30/11; idea + lessons from MSB v0.4 "Practice with teacher", written for SML).
  * In class, one question at a time: the student works on their own device, the teacher watches on theirs.
  *  - Teacher (profile / class screen): scope = some skills or "Random — all skills" + a start level E/M/H → Start.
  *    One live session per student (starting again ends the old one). Teacher_Sessions tab = the session; a Sets row of
@@ -17,7 +17,7 @@
  *    ONLY on Refresh; the typing sits in the script cache, never the Sheet (MSB lesson). "Assign next" = one question
  *    (a code, or a skill + level) served next, then the app picks again. End = finish the set → result for both.
  */
-var PWT_KIND = 'with_teacher', PWT_TITLE = 'Practise with teacher', PWT_BLOCK = 5;
+var PWT_KIND = 'with_teacher', PWT_TITLE = 'Practice with teacher', PWT_BLOCK = 5;
 
 function pwtRows_() { return readTable_('Teacher_Sessions').rows; }
 function pwtFind_(sid) { sid = String(sid || ''); return pwtRows_().filter(function (r) { return String(r.session_id) === sid; })[0] || null; }
@@ -518,7 +518,7 @@ function pwtSkip(code, sid) {
     var s = findSet_(sid), qid = clean_(t.current_qid); if (!qid) throw new Error('FORM: No question is open.');
     var r = respAllOf_(sid).filter(function (x) { return String(x.qid) === qid; })[0], now = nowIso_();
     var qc = clean_((questionRows_().filter(function (x) { return String(x.qid) === qid; })[0] || {}).code);
-    var ask = { asked: 1, ask_note: txt_('Key problem — skipped in Practise with teacher'), ask_at: now, ask_status: 'open', ask_code: txt_(qc) };
+    var ask = { asked: 1, ask_note: txt_('Key problem — skipped in Practice with teacher'), ask_at: now, ask_status: 'open', ask_code: txt_(qc) };
     if (!r) {
       var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0] || { display_no: setQids_(s).length };
       var tg = tagsOf_([qid])[qid] || {}, o = { set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no, skill: txt_(tg.skill), subskill: txt_(tg.subskill),

@@ -1,4 +1,4 @@
-// #114 Practise with teacher v3: fold the go-over top bar + the Live strip (one thin line + chevron, remembered per device,
+// #114 Practice with teacher v3: fold the go-over top bar + the Live strip (one thin line + chevron, remembered per device,
 // normal Go over too); NOTHING live on the student's side (no polling: 0 calls while idle); "Show answer" = the teacher's
 // screen only (nothing new reaches the student; before it no key / right mark / explanation on the Live screen); Next only
 // after the student's own right answer; "Skip — key problem" (teacher) → the Asked list, no credit, the student moves on at
@@ -26,7 +26,7 @@ console.log('[server]');
   // the teacher skips it (key problem) after the wrong try
   G.fresh(); const sk = G.call('pwtSkip', [T, sid]);
   G.fresh(); let rr = G.table('Responses').find(r => r.set_id === sid && r.qid === q1.qid);
-  check(sk.ok && /KEY_SKIP/.test(rr.flags) && String(rr.asked) === '1' && rr.ask_status === 'open' && /Key problem/.test(rr.ask_note), 'Skip → the row is flagged KEY_SKIP + an open Ask "Key problem — skipped in Practise with teacher"');
+  check(sk.ok && /KEY_SKIP/.test(rr.flags) && String(rr.asked) === '1' && rr.ask_status === 'open' && /Key problem/.test(rr.ask_note), 'Skip → the row is flagged KEY_SKIP + an open Ask "Key problem — skipped in Practice with teacher"');
   G.fresh(); const inbox = G.call('asksInbox', [T]);
   check(inbox.asks.some(a => a.set_id === sid && a.qid === q1.qid && /Key problem/.test(a.note)), 'it is in the teacher\'s Asked list (the place a question problem reaches the teacher; Resolve there)');
   const tries0 = G.table('Tries').filter(t => t.set_id === sid).length;

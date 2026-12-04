@@ -1,4 +1,4 @@
-// #125 Practise with teacher: the student has the ABC cross-out on every try (first try + after a wrong try), MCQ only;
+// #125 Practice with teacher: the student has the ABC cross-out on every try (first try + after a wrong try), MCQ only;
 // tried-wrong choices stay marked (no undo on them), the student's own cross-outs are separate and stay after a Check;
 // Present keeps hiding ABC (#119) but shows the student's cross-outs (typing cache); normal Fix unchanged (fix47).
 const H = require('./h'); const { check, sleep, shot, waitMath } = H;
