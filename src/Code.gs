@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.24.1 (2026-12-04, after-class fixes: zoom pen offset, time on screen, every Ask in What to go over, A badge + Checked ✓, Practice spelling)';
+var APP_VERSION = 'v0.25.0 (2026-12-04, Practice with teacher: Present auto-refresh, Back / Forward / Current, slow-right not counted)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */

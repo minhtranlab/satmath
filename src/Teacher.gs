@@ -474,7 +474,7 @@ function studentProfile(code, sc, fresh) {
     var o = acc['s:' + r.subskill];
     if (r.subskill && o) seen[r.skill].subs.push({ code: r.subskill, name: r.subskill_name, n: o.n, right: o.r, dot: dot(o) });
   });
-  var resp = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === c && !keySkip_(r); });
+  var resp = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === c && !noCount_(r); });
   var prof = {}, types = {}, asks = 0, time = 0, nTries = 0;
   resp.forEach(function (r) {
     prof[String(r.profile)] = (prof[String(r.profile)] || 0) + 1;

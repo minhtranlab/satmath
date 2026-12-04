@@ -78,7 +78,7 @@ function mySkillsOf_(codeN, asTeacher) {
   readTable_('Sets').rows.forEach(function (s) { if (normCode_(s.student_code) === codeN) sets[String(s.set_id)] = s; });
   var pool = livePool_(), difOf = {}, live = {};
   pool.forEach(function (q) { difOf[String(q.qid)] = String(q.difficulty || '').toUpperCase(); live[clean_(q.subskill)] = (live[clean_(q.subskill)] || 0) + 1; });
-  var ans = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && toMs_(r.submitted_at) && !keySkip_(r); }).map(function (r) {
+  var ans = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && toMs_(r.submitted_at) && !noCount_(r); }).map(function (r) {
     var ms = toMs_(r.submitted_at), qid = String(r.qid), d = (difOf[qid] || String(r.difficulty || '')).toUpperCase().charAt(0);
     var t = Number(r.time_try1_sec) || 0, nm = normSec_(r), away = Number(r.away_sec) || 0;
     return { set_id: String(r.set_id), qid: qid, order: Number(r.order) || 0, k: clean_(r.skill), ss: clean_(r.subskill), dif: /^[EMH]$/.test(d) ? d : '',

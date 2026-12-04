@@ -1941,8 +1941,9 @@
       '<div class="sm-scores"><div class="sm-score" id="score-first"><div class="k">Right</div><div class="v">' + P.right + '<small>/' + P.n + '</small></div><div class="s">right on the first try</div></div>' +
       '<div class="sm-score wrong" id="score-wrong"><div class="k">Wrong</div><div class="v">' + P.wrong + '<small>/' + P.n + '</small></div><div class="s">wrong on the first try</div></div></div>' +
       '<p class="t-pace" id="pwt-time">Time <b>' + P.time_min + ' min</b>' + (teacher && res.pace ? ' · ' + awayLine(res.pace.away_n, res.pace.away_sec, res.pace.away_at) : '') + '</p>' +
-      '<p class="muted">Only the first try counts. A question fixed later shows as fixed.</p>';
-    var stTxt = { right: '✓ Right', fixed: '✓ Fixed', wrong: '✗ Wrong', blank: 'Blank' };
+      '<p class="muted">Only the first try counts. A question fixed later shows as fixed.</p>' +
+      (P.slow ? '<p class="muted" id="pwt-slowline">Right but slow (more than twice the usual time): not counted as right or wrong — it can come back in later practice.</p>' : '');
+    var stTxt = { right: '✓ Right', fixed: '✓ Fixed', wrong: '✗ Wrong', blank: 'Blank', slow: 'Right (slow — not counted)' };   // #130
     h += '<h2 class="res-h">Questions</h2><div class="pwt-qs-wrap"><table class="pwt-qs" id="pwt-qs"><thead><tr><th>Q</th>' + (teacher ? '<th>Code</th>' : '') + '<th>Skill</th><th>' + (teacher ? 'Answers' : 'Your answers') + '</th><th>Result</th><th>Time</th></tr></thead><tbody>' +
       P.questions.map(function (q) {
         var tr = q.tries.length ? q.tries.map(function (t) { return esc(t.a || '–') + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' → ') : '<span class="muted">—</span>';
@@ -2399,7 +2400,7 @@
     var start = qs.some(function (q) { return q.qid === qid; }) ? qid : (qs[0] || {}).qid;
     try { hideCalc(true); } catch (e) {}
     startViewer(d2, G.o.sid || 'go', true, start);
-    VW.go = G; PEN.qid = null;
+    VW.go = G; pkeepSave(); PEN.qid = null;
     $('#scr-test').classList.add('going');
     $('#scr-test').classList.toggle('present', !!G.o.present);          // #119 Present: no Mark for Review / ABC / Question n of n / Back / Next
     if (G.o.present && A.st) { A.st.zoom = presZoomGet(); applyZoom(); }   // #126 the Present zoom of this device
@@ -2517,11 +2518,28 @@
       '<span class="muted gl-at" id="gl-at">' + (L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></div>';   // #117 which question + when
   }
   /** #126 Present's bottom bar (one bar less: no Q bar on top, no strip): A− / A+ · Refresh · "Q<n> · updated hh:mm:ss". */
+  /* #130 Present: Back / Forward through the session's questions (as the student answered them, the ink of each kept) and
+     "Current" back to the student's question; an auto-refresh choice (Manual · 1 · 3 · 5 min, this device) that runs only
+     on the current question with the tab visible — on an earlier question Refresh and auto-refresh wait. All in this bar. */
+  var PA_KEY = 'sml_present_auto', PA_OPTS = [[0, 'Manual'], [60, '1 min'], [180, '3 min'], [300, '5 min']];
+  function presAutoGet() { try { var v = Number(localStorage.getItem(PA_KEY)); return [60, 180, 300].indexOf(v) >= 0 ? v : 0; } catch (e) { return 0; } }
+  function presAutoSet(v) { try { localStorage.setItem(PA_KEY, String(v)); } catch (e) {} }
+  function pwtNav(L) {
+    var qs = L.qids || [], i = qs.indexOf(L.qid), cur = L.past ? L.current : L.qid, ci = qs.indexOf(cur);
+    return { prev: i > 0 ? qs[i - 1] : '', next: i >= 0 && i < ci ? qs[i + 1] : '', cur: cur, past: !!L.past };
+  }
   function pwtFoot(L) {
-    return '<span class="pres-r"><span class="pres-z" role="group" aria-label="Text size"><button type="button" class="btn-outline pz" id="pz-out" aria-label="Smaller text" title="Smaller text">A−</button>' +
+    var nv = pwtNav(L), au = presAutoGet();
+    return '<span class="pres-nav" role="group" aria-label="Questions of this session"><button type="button" class="btn-outline" id="pv-back"' + (nv.prev ? '' : ' disabled') + ' title="The question before">◀ Back</button>' +
+      '<button type="button" class="btn-outline" id="pv-fwd"' + (nv.next ? '' : ' disabled') + ' title="The next question">Forward ▶</button>' +
+      (nv.past ? '<button type="button" class="btn-blue" id="pv-cur" title="Back to the student\'s question">Current</button>' : '') + '</span>' +
+      '<span class="pres-r"><span class="pres-z" role="group" aria-label="Text size"><button type="button" class="btn-outline pz" id="pz-out" aria-label="Smaller text" title="Smaller text">A−</button>' +
       '<button type="button" class="btn-outline pz" id="pz-in" aria-label="Bigger text" title="Bigger text">A+</button></span>' +
-      '<button type="button" class="btn-outline" id="gl-ref">Refresh</button>' +
-      '<span class="muted gl-at" id="gl-at">' + (L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></span>';
+      '<label class="pres-auto" title="Refresh by itself (this device)"><span class="sr-only">Auto refresh</span><select id="pa-auto">' +
+      PA_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === au ? ' selected' : '') + '>' + (o[0] ? 'Every ' + o[1] : o[1]) + '</option>'; }).join('') + '</select></label>' +
+      '<button type="button" class="btn-outline" id="gl-ref"' + (nv.past ? ' disabled title="On an earlier question: Current first"' : '') + '>Refresh</button>' +
+      '<span class="muted gl-at" id="gl-at"' + (nv.past ? ' title="The student is on Q' + ((L.qids || []).indexOf(nv.cur) + 1) + '"' : '') + '>' + (nv.past ? 'Q' + L.no + ' · earlier · now Q' + ((L.qids || []).indexOf(nv.cur) + 1) :
+        L.now ? (L.no ? 'Q' + L.no + ' · ' : '') + 'updated ' + new Date(L.now).toTimeString().slice(0, 8) : '') + '</span></span>';
   }
   /* #126 Present zoom: A− / A+ change the question's size (the same zoom as More → Zoom, 80–200 %). The pen ink is stored with
      the zoom it was drawn at and redrawn to scale, so it stays on the same spot. Remembered on this device. */
@@ -2544,6 +2562,14 @@
   function pwtStripBind(G) {
     var ui = G.o.liveUI || {};
     var r = $('#gl-ref'); if (r) r.onclick = function () { r.disabled = true; r.textContent = 'Refreshing…'; if (ui.refresh) ui.refresh(); };
+    if (G.o.present && G.o.live) {                                      // #130 Back / Forward / Current + auto-refresh
+      var nv = pwtNav(G.o.live), go = function (q) { if (!q) return; if (q === nv.cur) { if (ui.current) ui.current(); } else if (ui.at) ui.at(q); };
+      var b = $('#pv-back'), f = $('#pv-fwd'), c = $('#pv-cur'), au = $('#pa-auto');
+      if (b) b.onclick = function () { go(nv.prev); };
+      if (f) f.onclick = function () { go(nv.next); };
+      if (c) c.onclick = function () { if (ui.current) ui.current(); };
+      if (au) au.onchange = function () { presAutoSet(Number(au.value)); if (ui.auto) ui.auto(Number(au.value)); };
+    }
   }
   /** #118 Present shows the question as the student sees it: a wrong try crossed out, a right try marked, the choice the
    *  student has on screen now (MCQ) or what is typed (grid-in) — from the last Refresh. */
@@ -2749,7 +2775,11 @@
     var q = curQ(), b = q && qBox(q.qid); if (!b) return [];
     return b.classList.contains('split') ? [$('.q-pass', b), $('.q-side', b)].filter(Boolean) : [$('#tmain')];
   }
+  /* #130 Present: the ink of each question is kept while Present runs (Back / Forward / Current show it again). */
+  var PKEEP = { sid: null, map: {}, of: null };
+  function pkeepSave() { if (PKEEP.sid && PKEEP.of === PKEEP.sid && PEN.qid) { if (PEN.strokes.length) PKEEP.map[PEN.qid] = JSON.parse(JSON.stringify(PEN.strokes)); else delete PKEEP.map[PEN.qid]; } }
   function penRemove() {
+    pkeepSave();
     PEN.cvs.forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
     if (PEN.ro) { try { PEN.ro.disconnect(); } catch (e) {} PEN.ro = null; }
     PEN.cvs = []; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null;
@@ -2914,6 +2944,10 @@
   }
   function penNewQuestion(qid) {
     penRemove(); PEN.qid = qid;
+    var pres = !!(VW && VW.go && VW.go.o.present);
+    if (PKEEP.sid && PKEEP.of !== PKEEP.sid) { PKEEP.map = {}; PKEEP.of = PKEEP.sid; }      // another session: start empty
+    if (!pres) PKEEP.of = null;
+    else if (PKEEP.sid && PKEEP.map[qid]) { PEN.strokes = JSON.parse(JSON.stringify(PKEEP.map[qid])); setTimeout(function () { if (PEN.qid === qid) penCanvas(); }, 0); }
     if (PEN.on) setTimeout(function () { if (PEN.on) penCanvas(); }, 0);
   }
   /** Open (on = true) or close the pen: the bar + drawing. Closing = pen off and the bar hidden (Next, Exit, the top Pen tool). */
@@ -3336,7 +3370,7 @@
     // the teacher page (TeacherPage.html) uses these helpers of the student client
     window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
-                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix,   // #110 Live; #128 tests
+                    goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix, presAuto: presAutoGet, inkKeep: function (sid) { PKEEP.sid = sid || null; if (!sid) PKEEP.map = {}; },   // #110 Live; #128 tests
                     exitViewerQuiet: function () {
                       if (!(VW && VW.go)) return;
                       penSet(false); penRemove(); PEN.qid = null; notesOpen(false); $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';

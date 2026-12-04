@@ -431,7 +431,7 @@ mark.app-mode { background: #e8f0fe; color: var(--blue); font-weight: 700; paddi
 .pwt-qs th, .pwt-qs td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
 .pwt-qs th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
 .pwt-qs .ok { color: var(--green); font-weight: 700; } .pwt-qs .no { color: var(--red); font-weight: 700; }
-.pwt-qs .st-right, .pwt-qs .st-fixed { color: var(--green); font-weight: 700; } .pwt-qs .st-wrong { color: var(--red); font-weight: 700; } .pwt-qs .st-blank { color: var(--ink-2); }
+.pwt-qs .st-right, .pwt-qs .st-fixed { color: var(--green); font-weight: 700; } .pwt-qs .st-slow { color: #8f5200; font-weight: 700; } .pwt-qs .st-wrong { color: var(--red); font-weight: 700; } .pwt-qs .st-blank { color: var(--ink-2); }
 .pwt-qs-wrap { overflow-x: auto; }
 #go-strip .ok { color: var(--green); font-weight: 700; } #go-strip .no { color: var(--red); font-weight: 700; }
 .go-id { white-space: nowrap; }
@@ -1299,5 +1299,12 @@ body.figz-open { overflow: hidden; }
 .t-rdate { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .go-ck { border: 1.5px solid #c9cfdb; background: #fff; color: #5b6478; border-radius: 999px; padding: 4px 12px; font: 700 13.5px/1.2 var(--hz-sans, 'Noto Sans', Arial, sans-serif); cursor: pointer; white-space: nowrap; }
 .go-ck.on { background: #1e8a4c; border-color: #1e8a4c; color: #fff; }
+/* #130 Present bottom bar: Back / Forward / Current + auto refresh */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pres-nav { display: inline-flex; gap: 6px; align-items: center; }
+#scr-test.present #fb-go .pres-r { gap: 6px; } #scr-test.present #fb-go .btn-outline, #scr-test.present #fb-go .btn-blue { padding: 8px 11px; }
+#scr-test.present #fb-go .gl-at { font-size: 13px; }
+.pres-nav button[disabled] { opacity: .45; }
+.pres-auto select { font: inherit; font-size: 13.5px; padding: 6px 4px; border: 1.5px solid var(--line, #c9cfdb); border-radius: 8px; background: #fff; color: var(--ink); }
 </style>
 

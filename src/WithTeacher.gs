@@ -100,6 +100,11 @@ function pwtPlanView_(plan) {
 
 /* #114 KEY_SKIP: the teacher's "Skip — key problem" — the row stays (it is the Asked item) but counts nothing anywhere. */
 function keySkip_(r) { return /(^|,)KEY_SKIP(,|$)/.test(String(r && r.flags || '')); }
+/** #130 (Minh 04/12) Practice with teacher: right on the FIRST try but slower than 2 × the question's time norm (the teacher
+ *  likely helped) → counts as NEITHER right nor wrong for skill bars, levels, mastery (the question can come back later). */
+function slowHelp_(r) { return /(^|,)SLOW_HELP(,|$)/.test(String(r && r.flags || '')); }
+/** A row that counts nowhere (skill bars, levels, mastery, the session's right / wrong): a key skip or a slow-helped right. */
+function noCount_(r) { return keySkip_(r) || slowHelp_(r); }
 function respAllOf_(setId) { return readTable_('Responses').rows.filter(function (r) { return String(r.set_id) === String(setId); }); }
 
 var _pwtTm = null;                                                         // #123 server timings of one pwtNext (ms), for the report
@@ -217,6 +222,7 @@ function pwtCheck(code, sid, qid, answer, timeSec, tryNo) {
       var tp = timeProfile_(true, corr, Math.min(secs, norm ? norm.slow * 3 : secs), norm, 120, S), flags = [];
       if (secs < S.guess_min_time_sec) flags.push('GUESS_LIKELY');
       if (norm && secs > norm.slow * 3) flags.push('IDLE_LIKELY');
+      if (corr && secs > 2 * (norm ? norm.target : 120)) flags.push('SLOW_HELP');      // #130 right but > 2 × the norm: not counted
       var locked1 = false;                                           // #112 no lock in a session
       appendObjects_('Responses', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, order: q.display_no,
         skill: txt_(tg.skill), subskill: txt_(tg.subskill), difficulty: tg.difficulty || '', level: tg.level || '',
@@ -247,7 +253,7 @@ function pwtCheck(code, sid, qid, answer, timeSec, tryNo) {
 
 /** The Practice rule inside a session, per block of PWT_BLOCK first tries (the start level holds for the first block). */
 function pwtLevelStep_(t, s) {
-  var rows = responsesOf_(s.set_id); if (!rows.length || rows.length % PWT_BLOCK) return;
+  var rows = responsesOf_(s.set_id).filter(function (r) { return !slowHelp_(r); }); if (!rows.length || rows.length % PWT_BLOCK) return;   // #130 a slow-helped right counts nothing
   var S = getSettings_(), blk = rows.slice(-PWT_BLOCK), ft = blk.filter(function (r) { return Number(r.try1_correct) === 1; }).length / PWT_BLOCK;
   var lvl = String(t.level_now || t.start_level), streak = Number(t.good_streak) || 0, b0 = lvl;
   if (ft >= S.good_set_pct) streak++; else streak = 0;
@@ -362,7 +368,7 @@ function pwtLive(code, sid, mode, have) {
   if (!present) {
     info.student_code = normCode_(t.student_code); info.scope = pwtScopeName_(t); info.skills = pwtSkills_(t);
     info.start_level = String(t.start_level); info.level = String(t.level_now || t.start_level); info.answered = rows.length;
-    info.right = rows.filter(function (r) { return Number(r.try1_correct) === 1; }).length;
+    info.right = rows.filter(function (r) { return Number(r.try1_correct) === 1 && !slowHelp_(r); }).length;   // #130
     info.best = rows.filter(function (r) { return Number(r.best_correct) === 1; }).length; info.next = ''; info.token = pwtToken_(sid);
     var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
   }
@@ -377,6 +383,7 @@ function pwtLive(code, sid, mode, have) {
   }
   if (!qid) return { ok: true, live: info, waiting: true };
   // #126 the screen already holds this question (shown, or prefetched as the next one): no question again — live info only
+  if (present) info.qids = setQids_(s);                              // #130 Back / Forward on Present: the session's questions in order
   var same = (have || []).map(String).indexOf(qid) >= 0, d;
   if (same) { d = { ok: true, same: true }; info.no = setQids_(s).indexOf(qid) + 1; }
   else {
@@ -398,6 +405,25 @@ function pwtLive(code, sid, mode, have) {
     info.hint_html = '';                                             // #118 a place for a hint (Verbal later); Math has none
   }
   d.live = info; d.t = Date.now() - T0;
+  return d;
+}
+/** #130 Present: an EARLIER question of this session (Back / Forward), read only — the question as the student answered it
+ *  (tries, crossed-out wrong tries, right / fixed), no key (Show answer fetches it), no code. */
+function pwtLiveAt(code, sid, qid) {
+  requireTeacher_(code);
+  var t = pwtFind_(sid); if (!t) throw new Error('SESSION: This session was not found.');
+  var s = findSet_(sid), st = findStudent_(t.student_code), qids = setQids_(s);
+  qid = String(qid || ''); if (qids.indexOf(qid) < 0) throw new Error('FORM: Not a question of this session.');
+  var d = goOverData(code, [qid]), q = setQuestions_(s).filter(function (x) { return x.qid === qid; })[0];
+  if (q) d.questions[0].label = 'Q' + q.display_no;
+  d.keys = {}; d.questions[0].meta = null; d.questions[0].code = '';
+  var r = respAllOf_(sid).filter(function (x) { return String(x.qid) === qid; })[0];
+  var info = { session_id: String(sid), student: st ? String(st.name || t.student_code) : String(t.student_code), status: String(t.status), mode: 'present',
+               now: Date.now(), qid: qid, no: qids.indexOf(qid) + 1, qids: qids, past: qid !== clean_(t.current_qid), current: clean_(t.current_qid) };
+  info.tries = triesOf_(sid, qid).map(function (x) { return { a: clean_(x.answer), ok: Number(x.correct) === 1, s: Math.round(Number(x.time_sec) || 0) }; });
+  info.skipped = !!(r && keySkip_(r));
+  info.state = info.skipped ? 'skipped' : !r ? 'working' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : 'wrong';
+  d.live = info;
   return d;
 }
 /** #126 Teacher screens (Present / Control), right after a Refresh: the question the student's next Next will open, read

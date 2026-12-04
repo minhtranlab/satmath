@@ -37,7 +37,7 @@ function setKinds_() {
 /** One student's first tries, oldest first: [{qid, skill, subskill, right, blank, ms, kind, profile, twin}] (every set kind). */
 function firstTries_(codeN, kinds) {
   kinds = kinds || setKinds_();
-  return readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && !keySkip_(r); }).map(function (r) {
+  return readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && !noCount_(r); }).map(function (r) {
     return { qid: String(r.qid), skill: clean_(r.skill), subskill: clean_(r.subskill), right: Number(r.try1_correct) === 1,
              blank: String(r.profile) === 'BLANK', ms: toMs_(r.submitted_at), kind: kinds[String(r.set_id)] || 'practice',
              profile: String(r.profile || ''), set_id: String(r.set_id) };
@@ -344,7 +344,7 @@ function pickMixed_(codeN, n, setSeed) {
     while (order.length < skills.length) { var d = dk[i % dk.length], l = doms[d]; if (l.length) order.push(l.shift()); i++; if (i > 400) break; }
   } else {
     var kinds = setKinds_();
-    var resp = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && kinds[String(r.set_id)] !== 'placement' && !keySkip_(r); });
+    var resp = readTable_('Responses').rows.filter(function (r) { return normCode_(r.student_code) === codeN && kinds[String(r.set_id)] !== 'placement' && !noCount_(r); });
     var hurt = {};
     resp.forEach(function (r) {
       var k = clean_(r.skill); if (!k) return;
@@ -521,7 +521,7 @@ function homeData(code) {
   });
   var fixLeft = {};
   readTable_('Responses').rows.forEach(function (r) {
-    if (normCode_(r.student_code) !== codeN || plSet[String(r.set_id)] || keySkip_(r)) return;
+    if (normCode_(r.student_code) !== codeN || plSet[String(r.set_id)] || noCount_(r)) return;
     if (Number(r.best_correct) !== 1 && !isYes_(r.locked)) fixLeft[String(r.set_id)] = (fixLeft[String(r.set_id)] || 0) + 1;
   });
   var history = sets.filter(isFinished_).sort(function (a, b) { return toMs_(b.submitted_at) - toMs_(a.submitted_at); }).slice(0, 300).map(function (s) {

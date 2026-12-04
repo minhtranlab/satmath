@@ -560,7 +560,7 @@
     }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
   var PWT_PAGES = 'https://minhtranlab.github.io/satmath/';
-  function pwtBack() { PC = null; PWT.pre = null; PWT.preTok = (PWT.preTok || 0) + 1; X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = PWT.from || 'home'; PWT.from = null; stale(/^(prof\||cv\|)/); window.SMLT.show(); }
+  function pwtBack() { pwtAutoStop(); if (X.inkKeep) X.inkKeep(null); PWT.past = {}; PC = null; PWT.pre = null; PWT.preTok = (PWT.preTok || 0) + 1; X.exitViewerQuiet && X.exitViewerQuiet(); X.show('scr-teacher'); T.view = PWT.from || 'home'; PWT.from = null; stale(/^(prof\||cv\|)/); window.SMLT.show(); }
   function pwtFrom() { if (T.view !== 'pwtc' && T.view !== 'pwtp') PWT.from = T.view; }
   /** #117 the Refresh button never stays on "Refreshing…": an error (or no answer in 30 s) puts it back + a red line. */
   function pwtRead(sid, mode, ok, ids, have) {
@@ -611,16 +611,48 @@
   function pwtTimed(label) { if (PWT.t0) { PWT.last = { what: label, ms: Date.now() - PWT.t0, net: PWT.tNet || 0, pre: !!PWT.fromPre }; PWT.t0 = 0; PWT.fromPre = false; } }
 
   /* ---------------- Present ---------------- */
+  /* #130 Present auto-refresh (Manual · 1 · 3 · 5 min, this device): the same read-only call as the Refresh button (#117),
+     only while Present shows the student's CURRENT question and the tab is visible; Back pauses it, Current resumes it. */
+  function pwtAutoStop() { if (PWT.auto) { clearInterval(PWT.auto.iv); PWT.auto = null; } }
+  function pwtAutoArm(sid, ui) {
+    pwtAutoStop();
+    var sec = X.presAuto ? X.presAuto() : 0; if (!sec) return;
+    PWT.auto = { sid: sid, sec: sec, last: Date.now(), iv: setInterval(function () {
+      var A0 = PWT.auto; if (!A0) return;
+      var G = X.goState && X.goState(), L = G && G.o && G.o.present && G.o.live;
+      if (!L || L.session_id !== sid) { pwtAutoStop(); return; }      // Present left
+      if (L.past || document.visibilityState !== 'visible') { A0.last = Date.now(); return; }   // an earlier question / hidden tab: wait
+      if (Date.now() - A0.last < A0.sec * 1000) return;
+      var b = $('#gl-ref'); if (b && b.disabled) return;               // a Refresh is running
+      A0.last = Date.now(); PWT.autoN = (PWT.autoN || 0) + 1;
+      if (b) { b.disabled = true; b.textContent = 'Refreshing…'; }
+      ui.refresh();
+    }, 1000) };
+  }
+  /** #130 Back / Forward: an earlier question of the session (pwtLiveAt, read only; kept in memory while Present runs). */
+  function pwtPresentAt(sid, who, qid, ui) {
+    PWT.past = PWT.past || {};
+    var show = function (d) {
+      var x = JSON.parse(JSON.stringify(d));
+      X.goOver(x, { sid: 'pwt', qid: qid, backLabel: 'Back', who: x.live.student, notesKey: 'pwt:' + sid, live: x.live, present: true, liveUI: ui, back: pwtBack });
+      X.goPreKey(qid, call('teacherKey', A.code, qid));
+    };
+    if (PWT.past[qid]) { show(PWT.past[qid]); return; }
+    call('pwtLiveAt', A.code, sid, qid).then(function (d) { PWT.past[qid] = d; show(d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+  }
   function pwtPresentOpen(sid, who) {
-    pwtFrom(); toast('Loading Present…', 1500);
+    pwtFrom(); toast('Loading Present…', 1500); PWT.past = {}; if (X.inkKeep) X.inkKeep(sid);
     call('pwtLive', A.code, sid, 'present').then(function (d) { pwtPresentShow(sid, who, d); }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
-  function pwtPresentShow(sid, who, d, again) {
-    var ui = { refresh: function () { var G0 = X.goState && X.goState(), sq = G0 && G0.o && G0.o.present && G0.o.live ? G0.o.live.qid : '';
-      pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }, pwtHave(sid, 'present', sq)); } };
+  function pwtPresentShow(sid, who, d, again, fromCur) {
+    var ui = { refresh: function () { var G0 = X.goState && X.goState(), sq = G0 && G0.o && G0.o.present && G0.o.live && !G0.o.live.past ? G0.o.live.qid : '';
+      pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }, pwtHave(sid, 'present', sq)); },
+      at: function (q) { pwtPresentAt(sid, who, q, ui); },
+      current: function () { var c = PWT.cur && PWT.cur.sid === sid ? PWT.cur.d : null; if (c) pwtPresentShow(sid, who, JSON.parse(JSON.stringify(c)), false, true); ui.refresh(); },
+      auto: function () { pwtAutoArm(sid, ui); } };
     if (d.same) {                                                        // #126 the screen holds it: from memory (no question sent again)
       var G1 = X.goState && X.goState();
-      if (G1 && G1.o && G1.o.present && G1.o.live && G1.o.live.session_id === sid && G1.o.live.qid === d.live.qid) { G1.o.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }
+      if (G1 && G1.o && G1.o.present && G1.o.live && G1.o.live.session_id === sid && G1.o.live.qid === d.live.qid) { G1.o.live = d.live; if (PWT.cur && PWT.cur.sid === sid) PWT.cur.d.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }
       var full = pwtFromMem(sid, 'present', d, null);
       if (!full) { call('pwtLive', A.code, sid, 'present', []).then(function (x) { pwtPresentShow(sid, who, x, true); }).catch(function (e) { toast(X.errMsg(e), 3500); }); return; }
       var k0 = full.keys[d.live.qid]; full.keys = {};                    // Present: the key stays hidden (G.pre), never drawn before the press
@@ -641,9 +673,11 @@
       return;
     }
     var G = X.goState && X.goState();
-    if (again && G && G.o && G.o.present && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }   // same question: the ink stays
+    if (again && G && G.o && G.o.present && G.o.live && G.o.live.session_id === sid && G.o.live.qid === d.live.qid) { G.o.live = d.live; if (PWT.cur && PWT.cur.sid === sid) PWT.cur.d.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }   // same question: the ink stays
     var qid = d.live.qid, pk = d._preKey; delete d._preKey;
+    if (!fromCur) { var dk = JSON.parse(JSON.stringify(d)); PWT.cur = { sid: sid, d: dk }; }   // #130 "Current" draws it again at once
     X.goOver(d, { sid: 'pwt', qid: qid, backLabel: 'Back', who: d.live.student, notesKey: 'pwt:' + sid, live: d.live, present: true, liveUI: ui, back: pwtBack });
+    pwtAutoArm(sid, ui);
     pwtTimed(pk ? 'next-from-memory' : 'full');
     // #126 the key of the question on screen: hidden in memory now, shown only by "Show answer"
     X.goPreKey(qid, pk ? Promise.resolve(pk) : call('teacherKey', A.code, qid));
