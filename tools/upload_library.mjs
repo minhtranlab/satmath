@@ -25,9 +25,14 @@ async function token() {
   const j = await r.json(); if (!j.access_token) throw new Error('Google login refused: ' + JSON.stringify(j));
   return (access = j.access_token);
 }
-async function api(url, opts = {}) {
+async function api(url, opts = {}, tries = 0) {
   const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + await token(), ...(opts.headers || {}) } });
   const t = await r.text();
+  // #135 Drive answers 403/429 "Quota exceeded … per minute" at busy times (the clasp login shares one Google project): wait + retry
+  if ((r.status === 403 || r.status === 429) && /Quota exceeded|rateLimitExceeded|userRateLimitExceeded/.test(t) && tries < 8) {
+    const w = 15000 * (tries + 1); console.error(`  Drive quota: waiting ${w / 1000} s (try ${tries + 2})`);
+    await new Promise(res => setTimeout(res, w)); return api(url, opts, tries + 1);
+  }
   if (!r.ok) throw new Error(r.status + ' ' + url.split('?')[0] + ': ' + t.slice(0, 300));
   return t ? JSON.parse(t) : {};
 }

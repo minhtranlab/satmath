@@ -170,6 +170,27 @@ function livePool_() {
   });
 }
 
+/** #135 ?pool=1: what Practice can serve, as counts only (skill × E/M/H, per batch served / B / hold / excluded). Safe on the
+ *  public URL: no qid, code, text or key. Rate-limited like ?perf=1. */
+function poolCounts_() {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('sml_pool')) return JSON.stringify({ ok: false, msg: 'wait 10 s' });
+  cache.put('sml_pool', '1', 10);
+  var by = {}, tot = { E: 0, M: 0, H: 0 }, bat = {}, live = batchLive_();
+  livePool_().forEach(function (r) {
+    var s = String(r.skill || ''), d = String(r.difficulty || '').toUpperCase();
+    if (!/^[EMH]$/.test(d)) return;
+    (by[s] = by[s] || { E: 0, M: 0, H: 0 })[d]++; tot[d]++;
+  });
+  questionRows_().forEach(function (r) {
+    var b = String(r.batch || ''), st = String(r.status || 'live').toLowerCase(), B = String(r.version || 'A').toUpperCase() === 'B';
+    var o = bat[b] = bat[b] || { live: !!live[b], E: 0, M: 0, H: 0, served: 0, B: 0, hold: 0, excluded: 0 };
+    if (st === 'excluded') o.excluded++; else if (st === 'hold') o.hold++; else if (B || st === 'candidate') o.B++;
+    else if (st === 'live') { o.served += live[b] ? 1 : 0; var d = String(r.difficulty || '').toUpperCase(); if (live[b] && o[d] !== undefined) o[d]++; }
+  });
+  return JSON.stringify({ ok: true, version: APP_VERSION, at: nowIso_(), total: tot, skills: by, batches: bat });
+}
+
 /* ---------------- skills (Skills.gs) ---------------- */
 var _skillIdx = null;
 function skillIdx_() {
