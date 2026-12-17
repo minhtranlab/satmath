@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.25.3 (2026-12-06, HM4 in the library: ?pool=1 counts for the library check)';
+var APP_VERSION = 'v0.26.0 (2026-12-17, Daily goal: recurring homework by count, adaptive topics, owed questions carry over)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -77,7 +77,7 @@ function sheet_(name) {
 var _tables = {}, _readMode = 'fresh', TAB_CACHE_SEC = 900, TAB_CHUNK = 90000, EPOCH_KEY_ = 'smlv__epoch';
 var _forceFresh = false, _perfAllowInactive = false;                                            // the speed check measures the old way too
 // one CacheService round trip costs ~50 ms: a read-only call fetches the version + first chunk of every usual tab at once
-var PRELOAD_TABS_ = ['Settings', 'Students', 'Classes', 'Assignments', 'Sets', 'Responses', 'Tries', 'Levels', 'Review', 'Questions', 'Batches', 'Skills', 'Skill_Profile', 'Time_Norms', 'Placements', 'Placement_Forms', 'Item_Overrides'];
+var PRELOAD_TABS_ = ['Settings', 'Students', 'Classes', 'Assignments', 'Sets', 'Responses', 'Tries', 'Levels', 'Review', 'Questions', 'Batches', 'Skills', 'Skill_Profile', 'Time_Norms', 'Placements', 'Placement_Forms', 'Item_Overrides', 'Goals', 'Goal_Periods'];
 var _pre = null;
 var REF_TABS_ = ['Settings', 'Questions', 'Batches', 'Skills', 'Skill_Profile', 'Time_Norms', 'Placement_Forms', 'Item_Overrides'];
 function cachedReads_() { if (_forceFresh) return; _readMode = 'cached'; preloadTabs_(); }
@@ -363,7 +363,9 @@ var SETTINGS_DEFAULTS_ = {
   mod_bands_m2e: '1-11: H4 P3 Q3 S1 | 12-18: H2 P2 Q1 S2 | 19-22: H1 P2 Q0 S1',
   mod_gridin_domains: 'H 2, P 2, S 1, Q 1', mod_skill_caps: 'P.C 5, H.B 3, P.B 3, Q.E 1, Q.F 1, Q.G 0, other 2', mod_sub_cap: 2,
   mod_min_skills: 12, mod_min_forms: 10, mod_form_cap: 4, mod_min_figures: 3, mod_exclude_cb_pt: 'Yes',
-  mod_level_step: 0.5, mod_prior_sd: 3, mod_range_one: 60, mod_range_full: 40, mod_easy_cap: 660, mod_hard_floor: 450
+  mod_level_step: 0.5, mod_prior_sd: 3, mod_range_one: 60, mod_range_full: 40, mod_easy_cap: 660, mod_hard_floor: 450,
+  // #136 Daily goal: a set is never above goal × goal_cap_mult; periods start at goal_start_hour (Asia/Saigon)
+  goal_cap_mult: 3, goal_start_hour: 0
 };
 var _settings = null;
 function getSettings_() {
@@ -1090,6 +1092,17 @@ function submitCore_(code, setId, payload) {
       return resultView_(s, responsesOf_(setId), false);
     }
     if (staleCopy_(s, payload)) return otherCopy_();
+    var fin = finishSet_(s, payload), done = fin.done, g = { rows: fin.rows };
+    if (String(s.kind) === MOD_KIND) {                                // #101 the module's raw score, the route to Module 2, the score
+      var mx = modAfterSubmit_(done, g.rows);
+      if (mx && mx.next && mx.next.set_id) return { ok: true, module_next: mx.next.set_id };
+    }
+    return resultView_(done, g.rows, false);
+  } finally { lock.releaseLock(); }
+}
+/** Grade + store a set (submit, or #136 a Daily goal set closed at the end of its period: progress says so). Caller holds the lock. */
+function finishSet_(s, payload, progress) {
+  {
     var qs = setQuestions_(s);
     cleanEvents_(qs, payload.events);
     var state = mergeState_(parseState_(s), payload.state, toMs_(s.created_at) - 3600000, Date.now());
@@ -1102,21 +1115,17 @@ function submitCore_(code, setId, payload) {
       return { set_id: r.set_id, student_code: r.student_code, qid: r.qid, try_no: 1, answer: r.try1_answer, correct: r.try1_correct, time_sec: r.time_try1_sec, at: r.submitted_at };
     }));
     var used = g.rows.reduce(function (a, r) { return a + (Number(r.time_total_sec) || 0); }, 0);
-    var fields = { submitted_at: nowIso_(), status: 'submitted', events_saved: evSaved, last_saved_at: nowIso_(), progress: 'Submitted',
+    var fields = { submitted_at: nowIso_(), status: 'submitted', events_saved: evSaved, last_saved_at: nowIso_(), progress: progress || 'Submitted',
                    state_json: compactState_(state), first_try: g.right, best_score: g.right,
                    n_blank: g.rows.filter(function (r) { return r.profile === 'BLANK'; }).length, time_used_min: round_(used / 60, 1) };
     setPaceFields_(fields, g.rows);
     if (payload.device) fields.device = txt_(String(payload.device).slice(0, 60));
     updateRow_('Sets', s._row, fields);
     var done = {}; Object.keys(s).forEach(function (k) { done[k] = s[k]; }); Object.keys(fields).forEach(function (k) { done[k] = fields[k]; });
-    try { reviewAfterSubmit_(done, g.rows); } catch (e) { console.error('REVIEW UPDATE FAILED ' + setId + ': ' + (e && e.stack || e)); }
-    try { afterSubmit_(done, g.rows); } catch (e) { console.error('LEVELS UPDATE FAILED ' + setId + ': ' + (e && e.stack || e)); }
-    if (String(s.kind) === MOD_KIND) {                                // #101 the module's raw score, the route to Module 2, the score
-      var mx = modAfterSubmit_(done, g.rows);
-      if (mx && mx.next && mx.next.set_id) return { ok: true, module_next: mx.next.set_id };
-    }
-    return resultView_(done, g.rows, false);
-  } finally { lock.releaseLock(); }
+    try { reviewAfterSubmit_(done, g.rows); } catch (e) { console.error('REVIEW UPDATE FAILED ' + s.set_id + ': ' + (e && e.stack || e)); }
+    try { afterSubmit_(done, g.rows); } catch (e) { console.error('LEVELS UPDATE FAILED ' + s.set_id + ': ' + (e && e.stack || e)); }
+    return { done: done, rows: g.rows };
+  }
 }
 
 /* ============================== result · review · teacher ============================== */

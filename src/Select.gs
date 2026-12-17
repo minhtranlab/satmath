@@ -484,6 +484,7 @@ function startReviewCore_(code) {
 function homeData(code) {
   cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
   var st = requireStudent_(code), codeN = normCode_(st.student_code), S = getSettings_();
+  goalSyncIfNeeded_(codeN);                                         // #136 a Daily goal period ended: close it (once, under the lock)
   var pool = livePool_(), tries = firstTries_(codeN), hist = historyOf_(codeN, tries);
   var acc = {};
   tries.forEach(function (t) {
@@ -531,8 +532,9 @@ function homeData(code) {
   });
   var sizes = String(S.set_sizes).split(/[,\s]+/).map(Number).filter(Boolean);
   var nReview = openReviewRows_(codeN).length;
+  var gcards = []; try { gcards = goalCardsFor_(codeN); } catch (e) { console.error('GOAL CARDS ' + (e && e.stack || e)); }   // #136 Daily goal
   return { ok: true, first_name: String(st.name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || '', domains: domains,
-           assignments: assignmentsFor_(codeN, sets), open: open, history: history, sizes: sizes,
+           assignments: gcards.filter(function (g) { return !g.done; }).concat(assignmentsFor_(codeN, sets), gcards.filter(function (g) { return g.done; })), open: open, history: history, sizes: sizes,
            review: { open: nReview, next: Math.min(REVIEW_SET_SIZE, nReview) },
            pwt: (function () { var t = pwtLiveOf_(codeN); return t ? { session_id: String(t.session_id), scope: pwtScopeName_(t), started: dateStr_(t.created_at),
                                                                       answered: responsesOf_(t.session_id).length } : null; })(),

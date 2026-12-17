@@ -1127,6 +1127,45 @@ button.t-mini{border:0;cursor:pointer;font:inherit;font-size:12px}
 .t-del { color: #b42318 !important; border-color: #f0c2bd !important; }
 .t-past { margin-top: 18px; } .t-past summary { cursor: pointer; font-weight: 700; color: #5f6577; padding: 6px 0; }
 @media (max-width: 760px) { .t-arow { grid-template-columns: minmax(0, 1fr) auto; } .t-abtns { grid-column: 1 / -1; justify-content: flex-start; } }
+/* #136 Daily goal — teacher: builder, Assignment rows, the line + strip per student */
+.b-goal .g-row { display: grid; gap: 4px; align-content: start; }
+.b-goal .g-lab { font-weight: 600; font-size: 14px; }
+.b-goal .t-seg { margin: 0; justify-self: start; }
+.g-other { max-width: 120px; margin-top: 6px; }
+.g-note { margin: -6px 0 12px; }
+.g-topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 18px; margin: 4px 0 14px; }
+.g-dom > b { display: block; font-size: 13px; color: #556; margin-bottom: 4px; }
+.g-sk { padding: 2px 0; }
+.g-ck { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 4px 0; cursor: pointer; }
+.g-ck input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+.g-subs { margin: 0 0 4px 26px; }
+.g-subs summary { font-size: 13px; color: #324dc7; cursor: pointer; padding: 2px 0; }
+.t-modal .g-topics { grid-template-columns: 1fr; max-height: 38vh; overflow: auto; border: 1px solid #e3e6ee; border-radius: 10px; padding: 8px 10px; }
+.t-gpend { display: block; font-size: 13px; color: #9a5b00; margin-top: 2px; }
+.t-gchip { font: 600 12px 'Noto Sans', Arial, sans-serif; padding: 3px 9px; border-radius: 99px; background: #e8f5ee; color: #1d7a46; white-space: nowrap; }
+.t-gchip.paused, .t-gchip.ended { background: #f1f2f6; color: #5b6170; }
+.t-gchip.starts { background: #eef2ff; color: #324dc7; }
+.t-goals { display: grid; gap: 6px; margin: 4px 0 14px; }
+.t-gline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid #e3e6ee; border-radius: 10px; background: #fff; font-size: 14px; }
+.t-gtxt { min-width: 0; flex: 1 1 320px; }
+.t-gstate { color: #9a5b00; }
+.t-gstrip { display: flex; flex-wrap: wrap; gap: 4px; }
+.t-gp { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font: 700 14px 'Noto Sans', Arial, sans-serif; border: 1px solid #e3e6ee; background: #fafbfd; color: #8a90a0; padding: 0; }
+button.t-gp { cursor: pointer; }
+button.t-gp:hover, button.t-gp:focus-visible { outline: 2px solid #324dc7; outline-offset: 1px; }
+.t-gp.done { background: #e8f5ee; border-color: #bfe3cd; color: #1d7a46; }
+.t-gp.partial { background: #fff5e6; border-color: #f1d3a4; color: #9a5b00; }
+.t-gp.missed { background: #fff; color: #b0b5c2; }
+.t-gp.paused { background: #f1f2f6; }
+.t-gp.now { border: 1.5px solid #324dc7; color: #324dc7; }
+.t-gp i { display: block; border-radius: 50%; }
+.t-gp.partial i { width: 12px; height: 12px; border: 1.5px solid #9a5b00; background: linear-gradient(90deg, #9a5b00 50%, transparent 50%); }
+.t-gp.missed i { width: 5px; height: 5px; background: #b0b5c2; }
+.t-gp.open i, .t-gp.due i { width: 10px; height: 10px; border: 1.5px solid currentColor; }
+/* #136 Daily goal — student home card */
+.goal-card.done .hz-ring { font-size: 44px; }
+.goal-card.done h1 { color: var(--hz-ink, #1f2937); }
+
 .hz-who .hz-link { white-space: nowrap; }
 /* #118 Practice with teacher: Present (the shared screen) + Control (the teacher's phone) */
 #scr-test.going .ch.pv-right { border-color: var(--green); } #scr-test.going .ch.pv-right .ltr { background: var(--green); border-color: var(--green); color: #fff; }

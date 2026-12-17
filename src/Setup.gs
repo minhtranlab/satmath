@@ -31,6 +31,8 @@ var TABS_ = [
   ['Modules', ['set_id', 'student_code', 'assignment_id', 'test_id', 'mode', 'module', 'n', 'levels', 'subs', 'stats', 'raw', 'by_domain', 'route', 'cb_raw',
                'score_lo', 'score_hi', 'score_mid', 'built_at', 'finished_at']],
   ['Item_Forms', ['qid', 'form', 'fig', 'words']],
+  ['Goals', ['goal_id', 'title', 'target_type', 'target_id', 'goal', 'freq_days', 'topics_mode', 'topics', 'start', 'end', 'status', 'created', 'updated', 'versions', 'note']],
+  ['Goal_Periods', ['goal_id', 'student_code', 'period_no', 'period_start', 'period_end', 'size', 'owed_in', 'set_id', 'answered', 'owed_out', 'status', 'missed', 'updated']],
   ['Teacher_Sessions', ['session_id', 'student_code', 'skills', 'start_level', 'level_now', 'status', 'current_qid', 'next_qid', 'good_streak', 'created_at', 'ended_at', 'revealed_qid', 'plan']],
   ['Book_Chapters', ['no', 'title', 'subskills_main', 'subskills_secondary', 'n_basic', 'n_advanced', 'n_full', 'version']],
   ['Book_Homework', ['chapter', 'set', 'order', 'code', 'sub_skill', 'level']],

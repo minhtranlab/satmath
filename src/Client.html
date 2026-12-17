@@ -291,7 +291,23 @@
   /** #48 "2 min 10 s" */
   function durStr(sec) { sec = Math.round(Number(sec) || 0); var m = Math.floor(sec / 60), x = sec % 60; return m ? m + ' min' + (x ? ' ' + x + ' s' : '') : x + ' s'; }
   function awayLine(n, sec, at) { return n ? 'Left the window: ' + n + '× · ' + durStr(sec) + (at ? ' · at ' + at : '') : 'Left the window: never'; }
+  /** #136 Daily goal: the ring = today's set (goal + owed); done → "Done ✓ · next set Fri 18/12" and the result. */
+  function goalCard(a) {
+    var c = el('article', { class: 'hz-focus goal-card' + (a.done ? ' done' : ''), id: 'assigned', 'data-goal': a.goal_id });
+    var facts = a.done ? ['<b>' + a.answered + '</b> answered'].concat(a.left_blank ? ['<b>' + a.left_blank + '</b> left blank → in the next set'] : [])
+      : a.owed ? ['includes <b>' + a.owed + '</b> owed'] : [];
+    var of = a.done ? 'Done ✓' + (a.next ? ' · next set ' + esc(a.next) : '') : esc(a.when) + (a.due ? ' · due ' + esc(a.due) : '');
+    var ring = a.done ? '<div>✓<small>done</small></div>' : a.set_id && a.answered ? '<div>' + a.answered + '/' + a.n + '<small>done</small></div>' : '<div>' + a.n + '<small>questions</small></div>';
+    c.innerHTML = '<div><p class="hz-eyebrow">Assigned by your teacher</p><h1>' + esc(a.title) + '</h1><p class="hz-of">' + of + '</p>' +
+      '<ul class="hz-facts">' + facts.map(function (f) { return '<li>' + f + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="hz-ring' + (a.set_id || a.done ? ' prog' : '') + '"' + (a.done ? ' style="--p:100"' : a.set_id && a.n ? ' style="--p:' + Math.round(100 * (a.answered || 0) / a.n) + '"' : '') + '>' + ring + '</div>';
+    var b = el('button', { class: 'hz-btn big' + (a.done ? ' ghost' : ''), type: 'button', id: 'goal-go' }, a.done ? 'See result' : a.set_id ? 'Continue' : 'Start');
+    b.onclick = function () { if (a.done) openResult(a.result_set); else startAsg(a, b); };
+    c.appendChild(b);
+    return c;
+  }
   function focusCard(a) {
+    if (a.goal) return goalCard(a);
     if (a.module) return moduleCard(a);
     var c = el('article', { class: 'hz-focus', id: a.placement ? 'placement-card' : 'assigned' });
     var diffs = (a.diffs || '').split(',').filter(String).map(function (d) { return { E: 'Easy', M: 'Medium', H: 'Hard' }[d]; });
@@ -328,7 +344,7 @@
   function startAsg(a, b) {
     if (a.set_id) { openTest(a.set_id, {}); return; }
     var undo = busyBtn(b, 'Opening…');
-    call('startAssignment', A.code, a.assignment_id, { device: deviceStr() }).then(function (r) {
+    (a.goal ? call('startGoal', A.code, a.goal_id, { device: deviceStr() }) : call('startAssignment', A.code, a.assignment_id, { device: deviceStr() })).then(function (r) {
       // the cached home (whatever copy is current) knows at once that this assignment is started
       [a].concat(((A.home || {}).assignments || []).filter(function (x) { return x.assignment_id === a.assignment_id; })).forEach(function (x) { x.set_id = r.set_id; x.answered = x.answered || 0; });
       openTest(r.set_id, {}, r.set);
@@ -338,7 +354,7 @@
   function renderHome(r) {
     {
       var box = $('#home-list'); box.innerHTML = '';
-      $('#home-hello').textContent = 'Hi ' + (r.first_name || A.student.name || '') + '. ' + ((r.assignments || []).length ? 'Here is your homework.' : 'What do you want to practice?');
+      $('#home-hello').textContent = 'Hi ' + (r.first_name || A.student.name || '') + '. ' + ((r.assignments || []).some(function (a) { return !a.done; }) ? 'Here is your homework.' : 'What do you want to practice?');
       // #43 order (Minh 14 Nov): ① Assigned (focus card of mockup B, Pick up beside it) ② Practice by skill ③ Mixed Practice
       // ④ Review ⑤ History
       if (r.pwt) {                                                       // #110 the teacher started a session: at the very top
@@ -358,8 +374,8 @@
         side.appendChild(el('p', { class: 'hz-label' }, 'Also assigned'));
         asgs.slice(1).forEach(function (a) {
           var row = el('div', { class: 'hz-resume sm-asg2' });
-          row.innerHTML = '<div><b>' + esc(a.title) + '</b><span>' + (a.placement ? 'Placement test · one at a time' : a.n + ' questions') + (a.due ? ' · due ' + esc(a.due) : '') + '</span></div>';
-          var b2 = el('button', { class: 'hz-btn ghost', type: 'button' }, a.set_id ? 'Continue' : 'Start'); b2.onclick = function () { startAsg(a, b2); };
+          row.innerHTML = '<div><b>' + esc(a.title) + '</b><span>' + (a.goal && a.done ? 'Done ✓' + (a.next ? ' · next set ' + esc(a.next) : '') : a.placement ? 'Placement test · one at a time' : a.n + ' questions' + (a.goal && a.owed ? ' · includes ' + a.owed + ' owed' : '')) + (a.due ? ' · due ' + esc(a.due) : '') + '</span></div>';
+          var b2 = el('button', { class: 'hz-btn ghost', type: 'button' }, a.goal && a.done ? 'Result' : a.set_id ? 'Continue' : 'Start'); b2.onclick = function () { if (a.goal && a.done) openResult(a.result_set); else startAsg(a, b2); };
           row.appendChild(b2); side.appendChild(row);
         });
       }

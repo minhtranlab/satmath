@@ -62,5 +62,7 @@ run node fix129_test.js      # #129 zoom pen offset (split panes inside the CSS 
 run node pwt130_test.js      # #130 Present auto-refresh (Manual/1/3/5 min, current question + visible tab only), Back / Forward / Current (earlier questions as answered, ink per question), slow-right (> 2 × norm) counts nothing + "Right (slow — not counted)"
 run node pen132_test.js      # #132 iPad pen lag: ≤ 1 repaint per frame (only the live stroke's area), base layer not redrawn while drawing (pen added, highlighter rebuilds once), even highlighter, undo / redo / eraser / lasso, canvas cap ≤ 16 M px
 run node pool135_test.js       # #135 ?pool=1: served-pool counts only (hold, overrides, batch live), no qid / key
+run node goal136_test.js       # #136 Daily goal (server): Asia/Saigon periods, owed + 3× cap, half-done set closes, size fixed, Pause / Edit / Stop next period, picker (Recommended / Choose, ramp, Skill_Profile), no key
+run node goal136_e2e_test.js   # #136 Daily goal (browser): phone card 5 → 7 owed → 15 cap → Done ✓, teacher builder, Assignment row, line + strip → Result
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

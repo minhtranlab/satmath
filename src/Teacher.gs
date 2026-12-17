@@ -281,8 +281,10 @@ function classView(code, target, scope, fresh) {
     scopes.push({ id: 's:' + s.set_id, label: (names[normCode_(s.student_code)] || '') + ' · ' + setTitle_(s) + ' · ' + dateStr_(s.submitted_at) });
   });
   var assignments = asg.map(function (a) { return assignmentInfo_(a, names); });
+  var goals = T.kind === 'all' ? [] : goalLines_(T.members), gSeen = {};    // #136 Daily goal line + strip per student; its sets as one scope
+  goals.forEach(function (g) { if (gSeen[g.goal_id]) return; gSeen[g.goal_id] = 1; scopes.splice(3, 0, { id: 'a:' + g.goal_id, label: GOAL_LABEL + ' · ' + g.per }); });
   return { ok: true, target: { kind: T.kind, id: T.id, title: T.title }, members: T.members.map(function (c) { return { code: c, name: names[c] || c }; }),
-           scope: scope, scopes: scopes, rows: rows, weak: weak, assignments: assignments, n_sets: sets.length, pwt: pwtOfStudents_(T.members) };
+           scope: scope, scopes: scopes, rows: rows, weak: weak, assignments: assignments, n_sets: sets.length, pwt: pwtOfStudents_(T.members), goals: goals };
 }
 function assignmentInfo_(a, names) {
   var mem = targetMembers_(a), sets = readTable_('Sets').rows.filter(function (s) { return String(s.assignment_id) === String(a.assignment_id); });
@@ -498,7 +500,7 @@ function studentProfile(code, sc, fresh) {
     });
   var review = readTable_('Review').rows.filter(function (r) { return normCode_(r.student_code) === c && String(r.status) === 'open'; }).length;
   var my = mySkillsOf_(c, true);
-  return { ok: true, pwt: pwtOfStudents_([c])[0] || null, student: { code: c, name: String(st.name || ''), active: isYes_(st.active), classes: String(st.classes || '') },
+  return { ok: true, goals: goalLines_([c]), pwt: pwtOfStudents_([c])[0] || null, student: { code: c, name: String(st.name || ''), active: isYes_(st.active), classes: String(st.classes || '') },
            skills: skills, sets: sets, placements: placements, profiles: prof, mistakes: types, asks_open: asks, review_open: review,
            my: my, recommend: recommendFor_(my, review),
            totals: { answers: resp.length, first_try_right: resp.filter(function (r) { return Number(r.try1_correct) === 1; }).length,
@@ -712,8 +714,10 @@ function teacherAssignments(code) {
              done: info.students.filter(function (x) { return x.state === 'done'; }).length, total: info.students.length, started: started, topics: tp,
              created: dateStr_(a.created_at) };
   });
+  var goals = []; try { goals = teacherGoals_(); } catch (e) { console.error('GOALS ' + (e && e.stack || e)); }   // #136 Daily goals
   return { ok: true, current: list.filter(function (a) { return a.status === 'published' || a.status === 'draft'; }).reverse(),
-           past: list.filter(function (a) { return a.status === 'closed' || a.status === 'cancelled'; }).reverse() };
+           past: list.filter(function (a) { return a.status === 'closed' || a.status === 'cancelled'; }).reverse(),
+           goals: goals.filter(function (g) { return !g.ended; }).reverse(), goals_past: goals.filter(function (g) { return g.ended; }).reverse() };
 }
 /** Edit: title, due and students always; the questions only while nobody has started it. */
 function editAssignment(code, aid, f) {
@@ -815,6 +819,7 @@ function startAssignmentCore_(code, aid) {
 }
 var _asgTitle = null;
 function assignmentTitle_(aid) {
+  if (isGoalId_(aid)) return GOAL_LABEL;                             // #136 a Daily goal set
   if (!_asgTitle) { _asgTitle = {}; try { readTable_('Assignments').rows.forEach(function (a) { _asgTitle[String(a.assignment_id)] = String(a.title || ''); }); } catch (e) {} }
   return _asgTitle[String(aid)] || 'Assignment';
 }

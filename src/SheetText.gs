@@ -68,6 +68,8 @@ var SETTING_MEANINGS_ = {
   mod_range_full: 'Score estimate: ± points shown for Module 1 + Module 2.',
   mod_easy_cap: 'Score estimate: highest middle of the range after an easier Module 2.',
   mod_hard_floor: 'Score estimate: lowest middle of the range after a harder Module 2 (full test).',
+  goal_cap_mult: 'Daily goal (#136): a set is never above goal × this (5 a day → at most 15). Owed above it is counted for the teacher ("missed in total"), not served.',
+  goal_start_hour: 'Daily goal (#136): hour (Asia/Saigon) at which a new period starts (0 = midnight).',
   code_version: 'Code version + commit whose Sheet update has run (set automatically after each deploy).'
 };
 
@@ -91,6 +93,8 @@ var README_ROWS_ = [
   ['Placements', 'One row per finished placement test: level per domain (H Strong, M Medium, E Weak, <E below Easy), level per tested skill, "teach first" skills, the path.'],
   ['Modules', 'One row per real-test module a student got (Module 1, Module 2 easier / harder): its questions\' levels, the substitutions the builder made, raw score, route, and on the last module of a test the score range (estimate, not a College Board score).'],
   ['Item_Forms', 'Written by every deploy: the way each question asks (form), figure / table, words — the real-test module builder reads it (no question text here).'],
+  ['Goals', 'Daily goal (#136): one row per goal — who, how many questions, how often (days), Recommended or chosen topics, start / end, active / paused / stopped. versions = every change with the day it starts (changes apply from the next period). Change it in the app.'],
+  ['Goal_Periods', 'Daily goal (#136): one row per goal × student × period — size of the set (goal + owed, at most 3 × goal), what was owed coming in, the set, answered, owed going out, done / partial / missed / paused, missed = owed above the cap. Written when a set opens and when a period is closed.'],
   ['Teacher_Sessions', 'Practice with teacher (#110): one row per session — the student, the skills (* = all), the start level and the level now, live / ended, the open question and the one the teacher assigned next. The answers are in Responses / Tries under the same id (a Sets row of kind with_teacher).'],
   ['Book_Chapters', 'Written by every deploy (#106): the chapters of Minh\'s book v2 with their main / secondary sub-skills and the length of each homework list (from teaching/book/homework_map.csv, #105). Edit the CSV, not this tab.'],
   ['Book_Homework', 'Written by every deploy (#106): the homework lists per chapter — set C = Basic (Cơ bản), N = Advanced (Nâng cao), F = Full — in book order (codes only). Edit teaching/book/homework_sets.csv, not this tab.'],
@@ -119,6 +123,8 @@ var DICT_ = {
              module: 'M1 / M2E (easier Module 2) / M2H (harder Module 2).', levels: 'Level of each question in order.', subs: 'Where the builder had to substitute (one line per slot).',
              stats: 'Skills, question forms, figures, grid-ins, domains of the module.', raw: 'Right answers in this module.', route: 'Module 2 the student got (M2E / M2H).',
              cb_raw: 'The College Board raw score (0–54) the estimate uses (raw scaled to 54 + difficulty adjustment).', score_lo: 'Score range (estimate), lower end.', score_hi: 'Score range, upper end.', score_mid: 'Middle of the range.' },
+  Goals: { goal_id: 'G-<date>-<n>; the Sets rows of its periods carry it in assignment_id (kind assignment).', goal: 'Questions per period.', freq_days: '1 every day · 2 · 3 · 7 every week.', topics_mode: 'recommended (the app picks, like Mixed Practice / Focus now) or choose (only the topics in topics).', topics: 'Skill / sub-skill codes (JSON) when topics_mode = choose.', start: 'First day (Asia/Saigon).', end: 'Last period starts on or before this day (empty = until stopped).', status: 'active / paused / stopped (the latest version; it may start with the next period).', versions: 'Every change (JSON): from = the day it starts.' },
+  Goal_Periods: { size: 'Questions in the set of this period (goal + owed, at most goal_cap_mult × goal; fewer when the library ran out).', owed_in: 'Owed from the period before.', answered: 'Questions answered (right or wrong).', owed_out: 'size − answered (empty while the period runs).', status: 'open (set started) / done / partial / missed / paused.', missed: 'Owed above the cap in this period (not served).' },
   Batches: { live: 'Yes = served to students.', n_live: 'Questions with status live.', file_id: 'Drive file id of the batch JSON.' }
 };
 function syncSheetTexts_() {

@@ -235,6 +235,7 @@
       '<div class="t-chips">' + r.members.map(function (m) { return '<button type="button" class="t-chip" data-prof="' + esc(m.code) + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>' +
       '<div class="t-actions">' + (isCls ? (clsRow() && !clsRow().active ? '<button class="btn-blue" type="button" id="t-restore-cl">Restore class</button>' : '<button class="btn-outline" type="button" id="t-arch-cl">Archive class</button><button class="btn-outline" type="button" id="t-edit-cl">Edit class</button>') : '') +
       (r.target.kind !== 'all' ? '<button class="btn-blue" type="button" id="t-new-asg">New assignment</button>' : '') + (r.members.length ? '<button class="btn-outline" type="button" id="t-pwt">Practice with teacher</button>' : '') + refreshBtn() + '</div></div>';
+    h += goalLinesHtml(r.goals, r.target.kind !== 'student');            // #136 Daily goal: one line + strip per student
     if ((r.pwt || []).length) h += '<div class="t-pwt-live">' + r.pwt.map(function (l, i) {   // #118 practising now: Present / Control
       var m = r.members.filter(function (x) { return x.code === l.student_code; })[0], nm = m ? m.name : l.student_code;
       return '<span class="t-pwt-one"><span>Practicing now: <b>' + esc(nm) + '</b></span>' + pwtBtns(l.session_id, nm, 't-c' + i) + '</span>';
@@ -244,7 +245,7 @@
     h += '<div class="t-tabs" role="tablist">' + [['go', 'What to go over'], ['grid', 'Grid'], ['asg', 'Assignments (' + r.assignments.length + ')'], ['book', 'Book chapters']].filter(function (t) { return t[0] !== 'book' || r.target.kind !== 'all'; }).map(function (t) {
       return '<button type="button" role="tab" data-tab="' + t[0] + '" class="' + (T.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div id="t-tabbody"></div>';
     body().innerHTML = h;
-    $('#t-back').onclick = showHome; bindRefresh();
+    $('#t-back').onclick = showHome; bindRefresh(); goalLinesBind(body());
     $$('[data-prof]', body()).forEach(function (b) { b.onclick = function () { openProfile(b.getAttribute('data-prof')); }; });
     var cr = function () { return clsRow() || { class_id: r.target.id, name: r.target.title, members: r.members, active: true }; };
     var ec = $('#t-edit-cl'); if (ec) ec.onclick = function () { editClass(cr()); };
@@ -931,6 +932,7 @@
         '<div class="t-actions">' + (r.pwt ? pwtBtns(r.pwt.session_id, s.name, 't-p') : '<button class="btn-blue" type="button" id="t-p-pwt">Practice with teacher</button>') + '<button class="btn-outline" type="button" id="t-p-ren">Rename</button><button class="btn-outline" type="button" id="t-p-act">' + (s.active ? 'Turn off' : 'Turn on') + '</button><button class="btn-outline" type="button" id="t-p-asg">New assignment</button><button class="btn-blue" type="button" id="t-p-go">What to go over</button>' + refreshBtn() + '</div></div>';
       h += '<div class="t-stats"><div><b>' + t.answers + '</b>answers</div><div><b>' + pct(t.first_try_right, t.answers) + '</b>first try</div><div><b>' + pct(t.best_right, t.answers) + '</b>best</div>' +
         '<div><b>' + t.tries + '</b>tries</div><div><b>' + t.time_min + '</b>minutes</div><div><b>' + r.review_open + '</b>in Review</div><div><b>' + r.asks_open + '</b>asked</div></div>';
+      h += goalLinesHtml(r.goals, false);                                // #136 Daily goal line + strip
       // #121 top: My progress + the mistakes pie side by side (stacked on a phone); then Recommended; then Why + the skills; the sets last
       h += '<div class="ms-scope" id="t-mytop">' + X.ms.html(r.my, { teacher: true, part: 'top' }) + '</div>';
       h += recBox(s.code, r.recommend);
@@ -942,7 +944,7 @@
           '<td class="t-away">' + (x.done && x.answer_min !== null ? (x.away_n ? x.away_n + '× · ' + X.durStr(x.away_sec) + (x.away_at ? '<div class="muted t-small">' + esc(x.away_at) + '</div>' : '') : '<span class="muted">—</span>') : '') + '</td>' +
           '<td class="t-rbtd">' + (x.done ? rowBtns(pl ? 'data-plrep="' + esc(x.set_id) + '"' : 'data-res="' + i + '"', pl ? 'data-plgo="' + esc(x.set_id) + '"' : 'data-sgo="' + i + '"') : '') + '</td></tr>';
       }).join('') + '</table></div>' : '<div class="empty">No sets yet</div>');
-      body().innerHTML = h; bindCopies(body()); bindCodes(body()); myBind(r);
+      body().innerHTML = h; bindCopies(body()); bindCodes(body()); myBind(r); goalLinesBind(body());
       $('#t-back').onclick = showHome; bindRefresh();
       $('#t-p-go').onclick = function () { openClass('st:' + s.code, 'all'); };
       $('#t-p-asg').onclick = function () { openBuilder('st:' + s.code); };
@@ -1075,16 +1077,19 @@
       var today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
       var hw = 'Homework – ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
       body().innerHTML = '<button type="button" class="hz-link t-back" id="t-back">← Classes</button><h1>' + (T.editId ? 'Change questions' : 'New assignment') + '</h1>' +
-        '<div class="t-seg b-kind" role="group" aria-label="Kind of assignment"><button type="button" data-kind="questions" class="on">Questions</button><button type="button" data-kind="placement" id="b-kind-pl">Placement test</button><button type="button" data-kind="module" id="b-kind-mod">Real-test module</button><button type="button" data-kind="book" id="b-kind-book">Book chapter</button></div>' +
+        '<div class="t-seg b-kind" role="group" aria-label="Kind of assignment"><button type="button" data-kind="questions" class="on">Questions</button><button type="button" data-kind="placement" id="b-kind-pl">Placement test</button><button type="button" data-kind="module" id="b-kind-mod">Real-test module</button><button type="button" data-kind="book" id="b-kind-book">Book chapter</button><button type="button" data-kind="goal" id="b-kind-goal">Daily goal</button></div>' +
         '<p class="sub" id="b-sub"></p>' +
-        '<div class="t-form"><label>To<select id="b-to" class="field">' + opts + '</select></label><label>Title<input id="b-title" class="field" maxlength="80" value="' + esc(hw) + '"></label>' +
-        '<label>Available from<input id="b-from" type="date" class="field" value="' + today + '"></label><label>Due (optional)<input id="b-due" type="date" class="field"></label></div>' +
+        '<div class="t-form"><label>To<select id="b-to" class="field">' + opts + '</select></label><label id="b-title-l">Title<input id="b-title" class="field" maxlength="80" value="' + esc(hw) + '"></label>' +
+        '<label><span id="b-from-t">Available from</span><input id="b-from" type="date" class="field" value="' + today + '"></label><label><span id="b-due-t">Due (optional)</span><input id="b-due" type="date" class="field"></label></div>' +
         '<div id="b-tree"><p class="muted">Choose who it is for first.</p></div><div id="b-pick"></div>';
       $('#t-back').onclick = showHome;
       var to = $('#b-to'); if (target) to.value = target;
       var kind = 'questions';
       var draw = function () {
         $$('[data-kind]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-kind') === kind); });
+        $('#b-title-l').style.display = kind === 'goal' ? 'none' : '';                       // #136 a Daily goal is always called "Daily goal"
+        $('#b-from-t').textContent = kind === 'goal' ? 'Start' : 'Available from'; $('#b-due-t').textContent = kind === 'goal' ? 'End (optional)' : 'Due (optional)';
+        if (kind === 'goal') { goalForm(to); return; }
         if (kind === 'book') { $('#b-sub').textContent = ''; $('#b-pick').innerHTML = ''; bookForm(to); return; }   // #106 book chapter homework
         if (kind === 'module') {                                       // #101 built for each student when they start it
           $('#b-sub').textContent = '';
@@ -1118,9 +1123,112 @@
         kind = k; draw();
       }; });
       to.onchange = function () { if (kind === 'questions') loadTree(to.value); };
+      if (preset && preset.kind === 'goal') kind = 'goal';
       draw();
     };
     if (T.home) go(); else call('teacherHome', A.code).then(function (r) { T.home = r; cput('home', r); go(); }).catch(fail);
+  }
+  /* ================= #136 Daily goal: how many questions, how often, Recommended or chosen topics ================= */
+  var GOAL_SYM = { done: '✓', partial: '<i></i>', missed: '<i></i>', open: '<i></i>', due: '<i></i>', paused: '–' };   // ◐ · ○ drawn in CSS (fonts lack them)
+  function goalTopicsHtml(domains, sel) {
+    sel = sel || [];
+    var ck = function (code, name, note) { return '<label class="g-ck"><input type="checkbox" name="topics" data-gt value="' + esc(code) + '"' + (sel.indexOf(code) >= 0 ? ' checked' : '') + '> <span>' + esc(name) + (note ? ' <span class="muted">· ' + esc(note) + '</span>' : '') + '</span></label>'; };
+    return '<div class="g-topics">' + domains.map(function (d) {
+      return '<div class="g-dom"><b>' + esc(d.name) + '</b>' + d.skills.map(function (k) {
+        var open = (k.subs || []).some(function (s) { return sel.indexOf(s.code) >= 0; });
+        return '<div class="g-sk">' + ck(k.code, k.name, k.profile) + ((k.subs || []).length ? '<details class="g-subs"' + (open ? ' open' : '') + '><summary>Sub-skills</summary>' + k.subs.map(function (s) { return ck(s.code, s.name); }).join('') + '</details>' : '') + '</div>';
+      }).join('') + '</div>';
+    }).join('') + '</div>';
+  }
+  function goalTree(box, sel) {
+    var have = cget('gtree');
+    box.innerHTML = '<p class="muted">Loading the topics…</p>';
+    return (have ? Promise.resolve(have) : call('assignmentTree', A.code, '')).then(function (r) { cput('gtree', r); box.innerHTML = goalTopicsHtml(r.domains, sel); })
+      .catch(function (e) { box.innerHTML = '<p class="muted">' + esc(X.errMsg(e)) + '</p>'; });
+  }
+  function goalForm(to) {
+    $('#b-sub').textContent = 'The app picks the questions: a little easier than each student\'s level first, then up to it. Questions not done are added to the next set (at most 3 × the goal).';
+    $('#b-pick').innerHTML = '';
+    $('#b-tree').innerHTML = '<div class="t-form b-goal"><div class="g-row"><span class="g-lab">Questions each time</span><div class="t-seg" id="b-gn">' + [5, 10, 15].map(function (n) { return '<button type="button" data-gn="' + n + '"' + (n === 5 ? ' class="on"' : '') + '>' + n + '</button>'; }).join('') + '</div>' +
+      '<input id="b-gnx" class="field g-other" type="number" min="1" max="40" inputmode="numeric" placeholder="Other" aria-label="Other number of questions"></div>' +
+      '<label>How often<select id="b-gf" class="field"><option value="1">Every day</option><option value="2">Every 2 days</option><option value="3">Every 3 days</option><option value="7">Every week</option></select></label>' +
+      '<div class="g-row"><span class="g-lab">Topics</span><div class="t-seg" id="b-gm"><button type="button" data-gm="recommended" class="on">Recommended</button><button type="button" data-gm="choose">Choose topics</button></div></div></div>' +
+      '<p class="muted g-note" id="b-gmnote">Each student gets their own: unfixed mistakes first, then the skills the SAT asks most — like Focus now.</p><div id="b-gtopics"></div>' +
+      '<p class="b-pub"><button type="button" class="btn-blue" id="b-goalpub">Start the daily goal</button></p>';
+    var n = 5, mode = 'recommended';
+    $$('[data-gn]').forEach(function (b) { b.onclick = function () { n = +b.getAttribute('data-gn'); $('#b-gnx').value = ''; $$('[data-gn]').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+    $('#b-gnx').oninput = function () { var v = Math.round(+this.value); if (v >= 1 && v <= 40) { n = v; $$('[data-gn]').forEach(function (x) { x.classList.toggle('on', +x.getAttribute('data-gn') === v); }); } };
+    $$('[data-gm]').forEach(function (b) { b.onclick = function () {
+      mode = b.getAttribute('data-gm'); $$('[data-gm]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('#b-gmnote').hidden = mode !== 'recommended';
+      if (mode === 'choose') goalTree($('#b-gtopics'), []); else $('#b-gtopics').innerHTML = '';
+    }; });
+    $('#b-goalpub').onclick = function () {
+      if (!to.value) { toast('Choose a student or a class.', 2500); return; }
+      var tps = $$('[data-gt]:checked').map(function (c) { return c.value; });
+      if (mode === 'choose' && !tps.length) { toast('Tick at least one topic, or choose Recommended.', 2800); return; }
+      var spec = { target: to.value, goal: n, freq: +$('#b-gf').value, mode: mode, topics: tps, start: $('#b-from').value, end: $('#b-due').value };
+      var btn = this; btn.disabled = true; btn.textContent = 'Starting…';
+      save({ fn: 'createGoal', args: [spec], label: 'Start the daily goal',
+        apply: function () {},
+        undo: function () { btn.disabled = false; btn.textContent = 'Start the daily goal'; },
+        done: function (r) { stale(/^(home|cv\||asgs|prof\|)/); var top = T.hist && T.hist[T.hist.length - 1]; if (top && top.tag === 'build') T.hist.pop(); openAsgTab(); toast('Daily goal started: ' + r.who + ' · ' + r.per + ' from ' + r.starts, 3000); } });
+    };
+  }
+  /** "Daily goal 5/day · last 7 days 5/7 periods done · owed 2 · missed in total 0" + the last periods (✓ done · ◐ partly · · missed). */
+  function goalLinesHtml(gl, withName) {
+    if (!gl || !gl.length) return '';
+    return '<div class="t-goals" id="t-goals">' + gl.map(function (g) {
+      return '<div class="t-gline"><span class="t-gtxt">' + (withName ? '<b>' + esc(g.name) + '</b> · ' : '') + 'Daily goal ' + esc(g.per) + (g.state !== 'active' ? ' <span class="t-gstate">' + esc(g.state) + '</span>' : '') +
+        ' · last 7 days ' + g.week.done + '/' + g.week.total + ' periods done · owed ' + g.owed + ' · missed in total ' + g.missed + '</span><span class="t-gstrip" aria-label="Last periods: ✓ done, ◐ partly, · missed">' + g.strip.map(function (p) {
+          var t = p.day + ' · ' + (p.st === 'done' ? 'done ' + p.answered + '/' + p.size : p.st === 'partial' ? 'partly ' + p.answered + '/' + p.size : p.st === 'missed' ? 'missed (' + p.size + ')' : p.st === 'paused' ? 'paused' : 'now ' + p.answered + '/' + p.size);
+          return p.set_id ? '<button type="button" class="t-gp ' + p.st + '" data-gres="' + esc(p.set_id) + '" title="' + esc(t) + ' — open the result" aria-label="' + esc(t) + '">' + GOAL_SYM[p.st] + '</button>'
+            : '<span class="t-gp ' + p.st + (p.current ? ' now' : '') + '" title="' + esc(t) + '">' + GOAL_SYM[p.st] + '</span>';
+        }).join('') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function goalLinesBind(root) {
+    $$('[data-gres]', root).forEach(function (b) { b.onclick = function () { call('teacherResult', A.code, b.getAttribute('data-gres')).then(X.renderResult).catch(function (e) { toast(X.errMsg(e)); }); }; });
+  }
+  function goalRowHtml(g, past) {
+    var what = g.mode === 'choose' ? (g.topic_names.slice(0, 3).join(', ') + (g.topic_names.length > 3 ? ' + ' + (g.topic_names.length - 3) + ' more' : '')) : 'Recommended topics';
+    var st = past ? 'ended' : g.paused ? 'paused' : /^starts/.test(g.state) ? g.state : 'active';
+    return '<div class="t-arow t-grow' + (past ? ' past' : '') + '" data-gid="' + esc(g.goal_id) + '"><div class="t-amain"><b>Daily goal · ' + esc(g.per) + '</b><span class="muted">' + esc(g.who) + ' · ' + esc(what) + ' · from ' + esc(g.start_label) + (g.end ? ' to ' + esc(g.end_label) : '') + '</span>' +
+      (g.pending ? '<span class="t-gpend">' + (g.pending.state === 'stopped' ? 'Stops' : g.pending.state === 'paused' ? 'Pauses' : g.pending.state === 'active' && g.paused ? 'Resumes' : 'Changes to ' + esc(g.pending.per)) + ' from ' + esc(g.pending.from) + '</span>' : '') + '</div>' +
+      '<span class="t-gchip ' + esc(st.split(' ')[0]) + '">' + esc(st) + '</span>' +
+      (past ? '' : '<span class="t-abtns"><button type="button" class="t-sb" data-gpause="' + esc(g.goal_id) + '">' + ((g.pending ? g.pending.state : g.paused ? 'paused' : 'active') === 'paused' ? 'Resume' : 'Pause') + '</button><button type="button" class="t-sb" data-gedit="' + esc(g.goal_id) + '">Edit</button><button type="button" class="t-sb t-del" data-gstop="' + esc(g.goal_id) + '">Stop</button></span>') + '</div>';
+  }
+  function goalRowsBind(r) {
+    var find = function (id) { return (r.goals || []).filter(function (g) { return g.goal_id === id; })[0]; };
+    var after = function (g, x) { return function (res) { stale(/^(home|cv\||asgs|prof\|)/); g.pending = res && res.state ? { state: res.state, from: res.from, per: g.per } : g.pending; if (T.view === 'asgs') renderAsgs(r); toast((res.state === 'paused' ? 'Pauses' : res.state === 'stopped' ? 'Stops' : 'Goes on') + ' from ' + res.from, 2500); }; };
+    $$('[data-gpause]', body()).forEach(function (b) { b.onclick = function () {
+      var g = find(b.getAttribute('data-gpause')), act = b.textContent === 'Resume' ? 'resume' : 'pause';
+      save({ fn: 'goalAction', args: [g.goal_id, act], label: (act === 'pause' ? 'Pause' : 'Resume') + ' the daily goal', apply: function () { b.disabled = true; }, undo: function () { b.disabled = false; }, done: after(g) });
+    }; });
+    $$('[data-gstop]', body()).forEach(function (b) { b.onclick = function () {
+      var g = find(b.getAttribute('data-gstop'));
+      dialog('Stop the daily goal?', '<p>' + esc(g.who) + ' · ' + esc(g.per) + '. Today\'s set stays; no new sets after it. Sets and history stay.</p>', [{ label: 'Keep it', value: 0, cls: 'btn-outline' }, { label: 'Stop', value: 1 }]).then(function (x) {
+        if (!x.v) return;
+        save({ fn: 'goalAction', args: [g.goal_id, 'stop'], label: 'Stop the daily goal', apply: function () {}, done: after(g) });
+      });
+    }; });
+    $$('[data-gedit]', body()).forEach(function (b) { b.onclick = function () { goalEdit(find(b.getAttribute('data-gedit')), r); }; });
+  }
+  function goalEdit(g, r) {
+    var fr = [[1, 'Every day'], [2, 'Every 2 days'], [3, 'Every 3 days'], [7, 'Every week']];
+    dialog('Edit the daily goal', '<p class="muted">Changes start with the next set.</p><label class="t-lab">Questions each time<input class="field" type="number" min="1" max="40" name="goal" value="' + g.goal + '"></label>' +
+      '<label class="t-lab">How often<select class="field" name="freq">' + fr.map(function (f) { return '<option value="' + f[0] + '"' + (f[0] === g.freq ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="t-lab">Students<select class="field" name="target">' + targetOpts(g.target) + '</select></label>' +
+      '<label class="t-lab">End (optional)<input class="field" type="date" name="end" value="' + esc(g.end) + '"></label>' +
+      '<label class="t-lab">Topics<select class="field" name="mode" id="g-emode"><option value="recommended"' + (g.mode !== 'choose' ? ' selected' : '') + '>Recommended</option><option value="choose"' + (g.mode === 'choose' ? ' selected' : '') + '>Choose topics</option></select></label><div id="g-etopics"></div>',
+      [{ label: 'Close', value: 0, cls: 'btn-outline' }, { label: 'Save', value: 1, check: function (v) { var n = Math.round(+v.goal); if (!(n >= 1 && n <= 40)) { toast('1 to 40 questions.', 2000); return false; } if (v.mode === 'choose' && !(v.topics || []).length) { toast('Tick at least one topic.', 2000); return false; } return true; } }],
+      function (m) { var sel = $('#g-emode', m), box = $('#g-etopics', m), draw = function () { if (sel.value === 'choose') goalTree(box, g.topics); else box.innerHTML = ''; }; sel.onchange = draw; draw(); })
+      .then(function (x) {
+        if (!x.v) return;
+        var f = { goal: Math.round(+x.vals.goal), freq: +x.vals.freq, target: x.vals.target, mode: x.vals.mode, topics: x.vals.mode === 'choose' ? x.vals.topics || [] : [], end: x.vals.end || '' };
+        save({ fn: 'editGoal', args: [g.goal_id, f], label: 'Edit the daily goal', apply: function () {},
+          done: function (res) { stale(/^(home|cv\||asgs|prof\|)/); toast('Saved ✓ · from ' + res.from, 2200); if (T.view === 'asgs') openAsgTab(); } });
+      });
   }
   /* #106 Book chapter homework: chapter → Basic / Advanced / Full (the same questions for everyone, book order) or By level
      (built for each student when they start) → how many (5–50; a list caps it) → Publish. */
@@ -1282,9 +1390,10 @@
           (a.started ? '' : '<button type="button" class="t-sb t-del" data-adel="' + esc(a.assignment_id) + '">Delete</button>') + '</span>') + '</div>';
     };
     var h = '<div class="t-head"><h1>Assignment</h1><div class="t-actions"><button type="button" class="btn-blue" id="t-asg-new">New assignment</button></div></div>' +
-      '<h2 class="t-h2">Current</h2>' + (r.current.length ? '<div class="t-alist" id="t-acur">' + r.current.map(function (a) { return row(a, false); }).join('') + '</div>' : '<div class="empty">None open</div>') +
-      '<details class="t-past" id="t-apast"><summary>Past (' + r.past.length + ')</summary>' + (r.past.length ? '<div class="t-alist">' + r.past.map(function (a) { return row(a, true); }).join('') + '</div>' : '') + '</details>';
-    body().innerHTML = h;
+      '<h2 class="t-h2">Current</h2>' + ((r.goals || []).length ? '<div class="t-alist" id="t-gcur">' + r.goals.map(function (g) { return goalRowHtml(g, false); }).join('') + '</div>' : '') +
+      (r.current.length ? '<div class="t-alist" id="t-acur">' + r.current.map(function (a) { return row(a, false); }).join('') + '</div>' : (r.goals || []).length ? '' : '<div class="empty">None open</div>') +
+      '<details class="t-past" id="t-apast"><summary>Past (' + (r.past.length + (r.goals_past || []).length) + ')</summary>' + (r.past.length || (r.goals_past || []).length ? '<div class="t-alist">' + (r.goals_past || []).map(function (g) { return goalRowHtml(g, true); }).join('') + r.past.map(function (a) { return row(a, true); }).join('') + '</div>' : '') + '</details>';
+    body().innerHTML = h; goalRowsBind(r);
     $('#t-asg-new').onclick = function () { openBuilder(''); };
     var find = function (id) { return r.current.filter(function (a) { return a.assignment_id === id; })[0]; };
     $$('[data-aedit]', body()).forEach(function (b) { b.onclick = function () { asgEdit(find(b.getAttribute('data-aedit'))); }; });
