@@ -245,7 +245,7 @@ function classView0_(code, target, scope, fresh) {
       pace: Number(r.pace_ratio) || null, profile: p, badge: qBadge_(p), flags: String(r.flags || ''),
       asked: !!(ar || r.asked), ask_by: clean_((ar || r).resolved_by), ask_note: clean_((ar || r).ask_note), ask_set: String((ar || r).set_id),
       ask_status: String((ar || r).ask_status || ''), ask_date: (ar || r).asked ? dateStr_((ar || r).ask_at || (ar || r).submitted_at) : '',
-      mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note), checked: chk[k] || '' });
+      mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note), checked: chk[k] || '', marked: isYes_(r.marked) });   // #138 ⚑
     o.date_ms = Math.max(o.date_ms || 0, toMs_(r.submitted_at) || 0, ar ? toMs_(ar.ask_at || ar.submitted_at) || 0 : 0);
   });
   var rows = priorityOrder_(Object.keys(byQ).map(function (k) { return byQ[k]; }), T.members.length === 1);

@@ -40,7 +40,7 @@ console.log('[server]');
   G.fresh(); L = G.call('pwtLive', [T, s1.session_id]);
   check(!L.live.upnext.some(x => x.code === pe.upnext[0].code), 'the plan moves on (the served one left the list)');
   // credit: first try only
-  G.fresh(); G.call('pwtEnd', [T, s1.session_id]);
+  G.fresh(); G.call('pwtEnd', [T, s1.session_id, true]);
   G.fresh(); const res = G.call('getResult', ['FX-T01', s1.session_id]), set = G.table('Sets').find(r => r.set_id === s1.session_id);
   const rows = G.table('Responses').filter(r => r.set_id === s1.session_id), first = rows.filter(r => +r.try1_correct === 1).length;
   check(res.best.right === first && res.first_try.right === first && +set.best_score === first, 'result: Best = First Try = ' + first + ' (later right answers give no credit)');
@@ -90,10 +90,11 @@ console.log('[server]');
     // the student gets it right → Next → the edited slot
     if (mcq) await s.click('#scr-test .q.on .ch-row[data-l="' + key + '"] .ch'); else await s.fill('#scr-test .q.on .spr-in', key);
     await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
+    await s.waitForFunction(q => !window.SMLX || !SMLX.pre() || SMLX.pre().qid === q, plan[0].qid, { timeout: 10000 });   // #138 the page sees the teacher's edit within ~3 s
     await s.click('#btn-pwt-next'); await s.waitForFunction(() => /Q2/.test(document.querySelector('#view-bar').innerText));
     G().fresh(); const cur2 = G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid;
     check(G().ctx.questionRows_().find(r => r.qid === cur2).code === c2, 'student Next (after the right answer) → the edited Up next question (' + c2 + ')');
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close();

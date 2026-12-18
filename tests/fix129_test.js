@@ -151,7 +151,7 @@ console.log('[static: "Practice" spelling]');
     check(after > 0 && before !== undefined, 'zoom back to 100 %: the old ink is still drawn on its pane (' + Math.round(after) + ' px from its left)');
     await shot(t, 'fix129_zoom_pen');
     await t.context().close();
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
 
     console.log('[5–7. the teacher page: A badge, Checked ✓, dates]');
     const g = G(), C = g.ctx;

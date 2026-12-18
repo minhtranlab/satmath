@@ -99,7 +99,7 @@ console.log('[server: which sets carry Snapshot]');
         }
         await ctx.close();
       }
-      G().fresh(); G().call('pwtEnd', [T, sid]);
+      G().fresh(); G().call('pwtEnd', [T, sid, true]);
     }
     // ---------- 4. Snapshot on normal Practice + Fix ----------
     console.log('[4. Snapshot on Practice and Fix]');

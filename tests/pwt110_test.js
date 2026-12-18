@@ -52,7 +52,7 @@ console.log('[server]');
   G.fresh(); const as2 = G.call('pwtAssign', [T, s1.session_id, { skill: 'H.B', level: 'E' }]);
   check(as2.ok && as2.difficulty === 'E', 'Assign next (skill + level) → an Easy H.B question queued');
   // end
-  G.fresh(); const en = G.call('pwtEnd', [T, s1.session_id]);
+  G.fresh(); const en = G.call('pwtEnd', [T, s1.session_id, true]);
   G.fresh(); const setE = G.table('Sets').find(r => r.set_id === s1.session_id), tE = G.table('Teacher_Sessions').find(r => r.session_id === s1.session_id);
   check(en.submitted && setE.status === 'submitted' && +setE.n === 2 && +setE.first_try === 1 && +setE.best_score === 1 && tE.status === 'ended', 'End → set submitted (2 answered; the open one never tried is dropped), First Try 1, Best = First Try 1 (#112 only the first try counts); session ended');
   G.fresh(); const res = G.call('getResult', ['FX-T01', s1.session_id]);
@@ -79,7 +79,7 @@ console.log('[server]');
     check(a === 'M' && b === 'M', 'Practice rule: the 2nd good block → up (E → ' + a + '); a weak block → down (H → ' + b + ')'); }
   G.fresh(); const s3 = G.call('pwtStart', [T, 'FX-T03', ['H.B'], 'M']);
   G.fresh(); check(G.table('Teacher_Sessions').find(r => r.session_id === s2.session_id).status === 'ended' && G.table('Sets').find(r => r.set_id === s2.session_id).status === 'submitted', 'starting a new session ends the old one (its answers kept as a set)');
-  G.fresh(); G.call('pwtEnd', [T, s3.session_id]); G.fresh();
+  G.fresh(); G.call('pwtEnd', [T, s3.session_id, true]); G.fresh();
   check(G.table('Sets').find(r => r.set_id === s3.session_id).status === 'abandoned', 'a session with no answers ends as abandoned (no empty result)');
   // levels of the student not moved (like an assignment)
   check(!G.table('Levels').some(r => r.student_code === 'FX-T03' && r.last_set_id === s2.session_id && r.history && /→/.test(r.history)), 'the student\'s own Levels are not moved by a session');
@@ -142,6 +142,7 @@ console.log('[server]');
     await t.fill('#modal-root [name=code]', oc); await t.click('#modal-root .btns .btn-blue');
     await t.waitForFunction(c => document.querySelector('#pc-main') && document.querySelector('#pc-main').innerText.indexOf('Next: ' + c) >= 0, oc);
     check(true, 'Assign next (code ' + oc + ') → "Next: ' + oc + '" on Control');
+    await s.waitForFunction(q => window.SMLX && SMLX.pre() && SMLX.pre().qid === q, other.qid, { timeout: 10000 });   // #138 the page sees the teacher's change within ~3 s and peeks again
     await s.click('#btn-pwt-next'); await s.waitForFunction(q => { const b = document.querySelector('#scr-test .q.on'); return b && document.querySelector('#btn-check'); });
     G().fresh();
     check(G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid === other.qid, 'student Next → the assigned question');
@@ -151,7 +152,7 @@ console.log('[server]');
     await p2.click('#gl-ref'); await p2.waitForFunction(() => /Q2/.test(document.querySelector('#view-bar').innerText), null, { timeout: 8000 }).catch(() => {});
     check(/Q2/.test(await p2.$eval('#view-bar', e => e.innerText)) && !new RegExp(oc).test(await p2.$eval('#view-bar', e => e.innerText)), 'Present Refresh → Q2 (no code on the shared screen)');
     // End
-    await t.click('#pc-end'); await t.waitForSelector('#modal-root.on'); await t.click('#modal-root .btns .btn-blue');
+    await t.click('#pc-end'); await t.waitForSelector('#modal-root.on'); await t.click('#modal-root .btns .btn-blue'); await H.endNowIfEnding(t);
     await t.waitForSelector('#scr-result.on', { timeout: 15000 });
     check(/Practice with teacher/.test(await t.$eval('#scr-result', e => e.innerText)), 'End → the teacher sees the normal result screen');
     await shot(t, 'pwt110_result');

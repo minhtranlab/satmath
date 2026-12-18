@@ -76,7 +76,7 @@ const T = 'TEACH-FX-9';
     await t.waitForSelector('#scr-test.going:not(.present) #go-show'); await waitMath(t);
     check(await t.$eval('#tool-snap', e => getComputedStyle(e).display !== 'none'), 'teacher Go over has Snapshot');
     // a normal practice screen (student): no Snapshot
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     const p = (await E.newPage('ipad')).page; p.on('pageerror', e => { errs++; console.error(e.message); });
     await H.login(p, E.url, 'FX-T01'); await p.waitForSelector('#scr-home.on, #scr-home');
     check(await p.evaluate(() => { const b = document.querySelector('#tool-snap'); return !b || getComputedStyle(b).display === 'none'; }), 'student home / normal sets: no Snapshot button');

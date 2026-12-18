@@ -102,6 +102,7 @@ class Sheet {
   setName(n) { this.name = n; return this; }
   getMaxRows() { return this.maxRows; }
   insertRowsAfter(a, n) { this.maxRows += n; this.grows++; }
+  deleteRows(r, n) { this.rows.splice(r - 1, n); return this; }   // #138 Perf_Log cap
   getLastRow() { let n = 0; this.rows.forEach((r, i) => { if (r.some(v => v !== '' && v !== null && v !== undefined)) n = i + 1; }); return n; }
   getLastColumn() { let c = 0; this.rows.forEach(r => r.forEach((v, j) => { if (v !== '' && v !== null && v !== undefined) c = Math.max(c, j + 1); })); return c; }
   getMaxColumns() { return this.maxCols; }

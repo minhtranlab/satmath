@@ -95,7 +95,7 @@ const ORDER = ['Pen', 'Eraser', 'Select', 'Delete', 'Undo', 'Redo', 'Clear drawi
     check(JSON.stringify(pb) === JSON.stringify(ORDER), 'Present: the same icon bar');
     await shot(t, 'pen124_present');
     check(errs === 0, 'no page errors');
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close(); process.exit(H.summary() ? 1 : 0);

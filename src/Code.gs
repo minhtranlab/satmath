@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.27.0 (2026-12-18, from Math Gym: teacher home cards, hidden test students, Rushed = wrong + fast, answer cache + ↻, deploy waits for its build)';
+var APP_VERSION = 'v0.28.0 (2026-12-18, from Math Gym: Practice with teacher — session length, End = finish the question, Next at once held + Perf_Log, Present ⇄ Control, board + ⚑ Mark)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -116,6 +116,7 @@ function tabChanged_(name) {
    releaseLock() first runs SpreadsheetApp.flush() (Google: flush before releasing a lock, or the next caller may still read
    the old cells) and then bumps the version token of every tab written again — so no reader can keep a snapshot it took
    from the Sheet between the write and the flush. */
+var _lockWait = 0;   // #138 ms this call waited for the script lock (Perf_Log)
 var _inLock = 0, _dirtyTabs = {}, _wroteTabs = {}, _snapPend = {}, _epoch = null, _cacheProbe = null;
 /** #127 (from MSB #77): commit = flush (retried on Google's hiccups) → ONE putAll of the new tokens of the tabs written (+ the
  *  snapshots this call holds that are known to equal the Sheet now) → one putAll of those snapshots. Snapshot chunks sit under
@@ -164,7 +165,7 @@ function scriptLock_() {
   var l = LockService.getScriptLock(), held = false;
   var before = function () { try { ss_(); } catch (e) {} preloadRef_(); };   // #127: open the Sheet + the reference snapshots BEFORE the lock (shorter hold)
   return {
-    waitLock: function (ms) { before(); l.waitLock(ms); held = true; _inLock++; },
+    waitLock: function (ms) { before(); var w0 = Date.now(); l.waitLock(ms); _lockWait += Date.now() - w0; held = true; _inLock++; },   // #138 lock wait → Perf_Log
     tryLock: function (ms) { before(); var ok = l.tryLock(ms); if (ok) { held = true; _inLock++; } return ok; },
     releaseLock: function () { if (held) { held = false; _inLock = Math.max(0, _inLock - 1); commitWrites_(); } l.releaseLock(); }
   };

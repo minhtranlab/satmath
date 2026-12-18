@@ -1353,6 +1353,7 @@ body.figz-open { overflow: hidden; }
 .rcell .ra, .ra.key { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; background: #3a55c8; color: #fff; font: 800 10px/16px var(--hz-sans, 'Noto Sans', Arial, sans-serif); text-align: center; box-shadow: 0 0 0 1.5px #fff; }
 .rcell .rck, .rck.key { position: absolute; top: -6px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: #1e8a4c; color: #fff; font: 800 10px/16px var(--hz-sans, 'Noto Sans', Arial, sans-serif); text-align: center; box-shadow: 0 0 0 1.5px #fff; }
 .ra.key, .rck.key { position: static; display: inline-block; box-shadow: none; }
+.rcell .rm { position: absolute; bottom: -6px; right: -6px; font: 800 11px/14px var(--hz-sans, "Noto Sans", Arial, sans-serif); color: #b4580c; background: #fff4e6; border-radius: 4px; padding: 0 2px; box-shadow: 0 0 0 1.5px #fff; }   /* #138 ⚑ marked by the student */
 .t-amark { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: #3a55c8; color: #fff; font: 800 9.5px/15px var(--hz-sans, 'Noto Sans', Arial, sans-serif); font-style: normal; text-align: center; vertical-align: 1px; }
 .t-ckmark { font-style: normal; font-weight: 800; color: #1e8a4c; }
 .t-ck { display: inline-flex; align-items: center; gap: 2px; border: 1.5px solid #c9cfdb; background: #fff; color: #8a93a6; border-radius: 999px; padding: 3px 10px; font: 700 13px/1.2 var(--hz-sans, 'Noto Sans', Arial, sans-serif); cursor: pointer; white-space: nowrap; }
@@ -1372,5 +1373,40 @@ body.figz-open { overflow: hidden; }
 #scr-test.present #fb-go .gl-at { font-size: 13px; }
 .pres-nav button[disabled] { opacity: .45; }
 .pres-auto select { font: inherit; font-size: 13.5px; padding: 6px 4px; border: 1.5px solid var(--line, #c9cfdb); border-radius: 8px; background: #fff; color: var(--ink); }
+.go-flag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #fff4e6; color: #8a4208; font-weight: 700; font-size: 13px; }   /* #138 */
+/* #138 Practice with teacher: k / N, ⚑ Mark, the in-session board */
+.pwt-kn { font-weight: 700; color: #3a55c8; background: #eef1fb; border-radius: 999px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+.pwt-mark { white-space: nowrap; }
+.pwt-mark.on { background: #fff4e6; border-color: #e3a35c; color: #8a4208; }
+.pwt-bd-btn { white-space: nowrap; }
+.pwt-board { position: fixed; inset: 0; z-index: 90; background: #fff; overflow: auto; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+.pb-top { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; background: #fff; padding: 4px 0 10px; z-index: 1; }
+.pb-title { font-weight: 800; font-size: 17px; }
+.pb-sq { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.pb-n { position: relative; min-width: 40px; height: 40px; border-radius: 8px; border: 1.5px solid #c9cfdb; background: #fff; font: 700 15px var(--hz-sans, 'Noto Sans', Arial, sans-serif); color: var(--ink, #1d2433); cursor: pointer; }
+.pb-n.right { background: #e3f4ea; border-color: #7cc49a; }
+.pb-n.fixed { background: #e8eefc; border-color: #8ea6e6; }
+.pb-n.wrong { background: #fdeaea; border-color: #e39a9a; }
+.pb-n.skipped { background: #f1f2f5; color: #6a7182; }
+.pb-n.now { border-style: dashed; }
+.pb-n.on { outline: 3px solid #3a55c8; outline-offset: 1px; }
+.pb-n .pb-f { position: absolute; top: -7px; right: -6px; font-style: normal; font-size: 11px; color: #b4580c; background: #fff4e6; border-radius: 4px; padding: 0 2px; }
+.pb-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.pb-lab { font-size: 18px; min-width: 40px; text-align: center; }
+.pb-q { max-width: 760px; font-family: var(--q-serif, Georgia, serif); font-size: 17px; line-height: 1.5; }
+.pb-st { font-family: var(--hz-sans, 'Noto Sans', Arial, sans-serif); font-weight: 700; margin: 0 0 8px; }
+.pb-st.right, .pb-st.fixed { color: #1e7a45; } .pb-st.wrong { color: #b42323; } .pb-st.skipped { color: #6a7182; }
+.pb-chs { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.pb-ch { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid #d5dae4; border-radius: 10px; padding: 8px 12px; }
+.pb-ch .ltr { font-weight: 800; font-family: var(--hz-sans, 'Noto Sans', Arial, sans-serif); }
+.pb-ch .ctext { flex: 1; min-width: 0; }
+.pb-ch.no { border-color: #e39a9a; background: #fdf3f3; } .pb-ch.no .ctext { text-decoration: line-through; text-decoration-color: #b42323; }
+.pb-ch.ok { border-color: #7cc49a; background: #eef8f2; }
+.pb-tk { font-family: var(--hz-sans, 'Noto Sans', Arial, sans-serif); }
+.pb-ch.ok .pb-tk, .pb-tries .ok { color: #1e7a45; } .pb-ch.no .pb-tk, .pb-tries .no { color: #b42323; }
+.pb-tries { font-family: var(--hz-sans, 'Noto Sans', Arial, sans-serif); }
+/* #138 teacher: ending · End on Present · Control line */
+.pwt-ending { background: #fff4e6; color: #8a4208; border-radius: 10px; padding: 8px 12px; font-weight: 700; }
+.pres-end.arm { background: #b42323; border-color: #b42323; color: #fff; }
+.pc-perf { font-size: 13px; }
 </style>
-

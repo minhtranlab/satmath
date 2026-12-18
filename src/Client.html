@@ -1972,7 +1972,7 @@
   function renderPwtSummary(res, h, teacher) {
     var P = res.pwt, ended = !teacher && A.pwtEndMsg === res.session_id;
     h += '<p class="lead res-meta">' + esc(res.title || '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>' +
-      (ended ? '<p class="res-pwt-end" id="pwt-ended">Your teacher ended the session.</p>' : '') +
+      (ended ? '<p class="res-pwt-end" id="pwt-ended">' + (A.pwtEndAll ? 'Practice finished — ' + P.n + ' questions.' : 'Your teacher ended the session.') + '</p>' : '') +
       '<div class="sm-scores"><div class="sm-score" id="score-first"><div class="k">Right</div><div class="v">' + P.right + '<small>/' + P.n + '</small></div><div class="s">right on the first try</div></div>' +
       '<div class="sm-score wrong" id="score-wrong"><div class="k">Wrong</div><div class="v">' + P.wrong + '<small>/' + P.n + '</small></div><div class="s">wrong on the first try</div></div></div>' +
       '<p class="t-pace" id="pwt-time">Time <b>' + P.time_min + ' min</b>' + (teacher && res.pace ? ' · ' + awayLine(res.pace.away_n, res.pace.away_sec, res.pace.away_at) : '') + '</p>' +
@@ -2055,7 +2055,7 @@
         h += '<div class="card res-part"><h3><span>' + esc(p.title || 'Part ' + p.part) + '</span><span>' + r + ' / ' + p.questions.length + '</span></h3><div class="rgrid">' +
           p.questions.map(function (q) {
             var tm = teacher && q.t !== undefined;                       // #66 the teacher sees the time under the cell (S / R: always)
-            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '') + (q.a ? ' · Asked' : '') + (q.ck ? ' · Checked' : '')) + '">' + (q.a ? '<b class="ra" aria-label="Asked">A</b>' : '') + (q.ck ? '<b class="rck" aria-label="Checked">✓</b>' : '') + '<span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
+            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '') + (q.a ? ' · Asked' : '') + (q.ck ? ' · Checked' : '') + (q.m ? ' · Marked ⚑' : '')) + '">' + (q.a ? '<b class="ra" aria-label="Asked">A</b>' : '') + (q.m ? '<b class="rm" aria-label="Marked">⚑</b>' : '') + (q.ck ? '<b class="rck" aria-label="Checked">✓</b>' : '') + '<span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
               (tm ? '<span class="rtm' + (q.badge ? ' ' + q.badge : '') + '">' + mmss(q.t) + '</span>' : '') + '</button>'; }).join('') + '</div>' + gridKeyHtml(p.questions, teacher) + '</div>';
       });
     }
@@ -2191,7 +2191,8 @@
     pwtRemember('');
     $('#scr-test').classList.remove('pwt'); try { penSet(false); penRemove(); } catch (e) {}
     VW = null; A.view = null; A.st = null; A.test = null; built = null; $('#scr-test').classList.remove('viewing', 'fixing');
-    if (r && r.submitted) { A.pwtEndMsg = r.by_teacher ? r.session_id : ''; A.homeAt = 0; openResult(r.session_id); }
+    pwtBoardClose(); clearInterval(A.pvT); A.pvT = 0;
+    if (r && r.submitted) { A.pwtEndMsg = r.by_teacher || r.done_all ? r.session_id : ''; A.pwtEndAll = !!r.done_all; A.homeAt = 0; openResult(r.session_id); }
     else { A.homeAt = 0; showHome(); if (r && r.by_teacher) toast('Your teacher ended the session.', 3500); }
   }
   function pwtShowQ(sid, d) {
@@ -2200,7 +2201,9 @@
     var q = d.questions[0];
     A.viewBack = pwtHome;
     startViewer(d, sid, false, q.qid, true);
-    VW.pwt = d.pwt || {}; VW.pwtSid = sid;
+    var had = A.pwtMarks && A.pwtMarks.sid === sid;
+    VW.pwt = d.pwt || {}; VW.pwtSid = sid; VW.marks = had ? A.pwtMarks.m : {}; A.pwtMarks = { sid: sid, m: VW.marks };
+    if (!had && (q.no || 0) > 1) call('pwtBoard', A.code, sid).then(function (b) { (b.list || []).forEach(function (x) { if (x.marked) A.pwtMarks.m[x.qid] = true; }); if (VW && VW.pwtSid === sid && curQ()) fixBar(curQ()); }).catch(function () {});   // #138 ⚑ after a reload
     pwtRemember(sid);
     $('#scr-test').classList.add('pwt');
     $('#tb-title').textContent = 'Practice with teacher';
@@ -2210,15 +2213,102 @@
   /** #123 prefetch: the planned next question's CONTENT (no key, no explanation) while the student works on this one;
    *  its images are loaded too. Memory only; once per question (again only when the session level changed). */
   function pwtPeek(sid, afterQid) {
-    if (!VW || !VW.pwt || VW.pwtSid !== sid || VW.wait) return;
+    if (!VW || !VW.pwt || VW.pwtSid !== sid || VW.wait || VW.pwt.last) return;
     if (VW.pre && VW.pre.after === afterQid) return;
     var tok = {}; VW.preTok = tok;
     call('pwtPeek', A.code, sid, afterQid).then(function (r) {
       if (!VW || VW.pwtSid !== sid || VW.preTok !== tok || !r || !r.ok || r.after !== afterQid) return;
-      VW.pre = { after: afterQid, qid: r.qid, q: r.question };
+      VW.pre = { after: afterQid, qid: r.qid, q: r.question, pv: Number(r.pv) || 0 };
       (r.question.figures || []).forEach(function (f) { if (f.src) { var im = new Image(); im.src = f.src; } });
+      pwtPlanWatch(sid);
     }).catch(function () {});
   }
+  /** #138 (Math Gym #239) while the question is on screen: every 3 s the stamp of the teacher's last Up next change; newer than
+   *  the peek → peek again, so what Next shows at once is the teacher's next question. Cache-only call; paused when hidden. */
+  function pwtPlanWatch(sid) {
+    if (A.pvT) return;
+    A.pvT = setInterval(function () {
+      if (!VW || !VW.pwt || VW.pwtSid !== sid) { clearInterval(A.pvT); A.pvT = 0; return; }
+      if (A.pvBusy || document.hidden || !VW.pre || VW.wait) return;
+      var pre = VW.pre; A.pvBusy = true;
+      call('pwtPlanV', A.code, sid).then(function (c) {
+        A.pvBusy = false;
+        if (!VW || VW.pre !== pre || !c || !c.ok || !(Number(c.v) > pre.pv)) return;
+        VW.pre = null; pwtPeek(sid, pre.after);
+      }).catch(function () { A.pvBusy = false; });
+    }, 3000);
+  }
+  /* #138 (Math Gym #216 3A) the in-session board: the earlier questions of this session with the student's own answers (read
+     only — no key, no explanation), the numbered squares or ‹ ›, and ⚑ Mark to ask the teacher about one. */
+  var PB = null;
+  function pwtBoardOpen(no) {
+    if (!VW || !VW.pwt) return; var sid = VW.pwtSid;
+    var el = $('#pwt-board'); if (!el) { el = document.createElement('div'); el.id = 'pwt-board'; el.className = 'pwt-board'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Your questions in this session'); document.body.appendChild(el); }
+    PB = { sid: sid, no: no, list: null, at: {} }; el.hidden = false;
+    el.innerHTML = '<div class="pb-top"><button type="button" class="btn-blue" id="pb-back">Back to Q' + esc((curQ() || {}).no || '') + '</button><span class="pb-title">Your questions</span></div><div id="pb-body"><div class="spinner"></div></div>';
+    $('#pb-back').onclick = pwtBoardClose;
+    call('pwtBoard', A.code, sid).then(function (b) {
+      if (!PB || PB.sid !== sid) return;
+      PB.list = b.list || []; (PB.list).forEach(function (x) { if (x.marked) VW.marks[x.qid] = true; else delete VW.marks[x.qid]; });
+      pwtBoardShow(no);
+    }).catch(function (e) { if (PB) $('#pb-body').innerHTML = '<p class="err">' + esc(errMsg(e)) + '</p>'; });
+  }
+  function pwtBoardClose() { var el = $('#pwt-board'); if (el) { el.hidden = true; el.innerHTML = ''; } PB = null; }
+  function pwtBoardSq() {
+    var W = { right: 'right on the first try', fixed: 'fixed later', wrong: 'not right yet', skipped: 'skipped by your teacher', open: 'not answered yet' };
+    return '<div class="pb-sq" role="group" aria-label="Questions">' + PB.list.map(function (x) {
+      var mk = VW.marks[x.qid];
+      return '<button type="button" class="pb-n ' + x.status + (x.now ? ' now' : '') + (x.no === PB.no ? ' on' : '') + '" data-pbn="' + x.no + '" title="Q' + x.no + ' · ' + (x.now ? 'on your screen now' : W[x.status]) + (mk ? ' · marked' : '') + '"' + (x.no === PB.no ? ' aria-current="true"' : '') + '>' + x.no + (mk ? '<i class="pb-f" aria-label="marked">⚑</i>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function pwtBoardShow(no) {
+    if (!PB || !PB.list) return; var sid = PB.sid, last = PB.list.filter(function (x) { return !x.now; }).length;
+    no = Math.max(1, Math.min(no, Math.max(1, last))); PB.no = no;
+    var it = PB.list[no - 1], body = $('#pb-body'); if (!body) return;
+    if (!it || it.now) { body.innerHTML = pwtBoardSq() + '<p class="muted">Nothing to look back at yet.</p>'; pwtBoardBind(); return; }
+    body.innerHTML = pwtBoardSq() + '<div class="pb-nav"><button type="button" class="btn-outline" id="pb-prev"' + (no > 1 ? '' : ' disabled') + ' aria-label="The question before">‹</button>' +
+      '<b class="pb-lab">Q' + no + '</b><button type="button" class="btn-outline" id="pb-next"' + (no < last ? '' : ' disabled') + ' aria-label="The next question">›</button>' +
+      '<button type="button" class="btn-outline pwt-mark' + (VW.marks[it.qid] ? ' on' : '') + '" id="pb-mark" aria-pressed="' + !!VW.marks[it.qid] + '"' + (it.can_mark ? '' : ' disabled') + '>⚑ ' + (VW.marks[it.qid] ? 'Marked' : 'Mark') + '</button></div>' +
+      '<div class="pb-q" id="pb-q"><div class="spinner"></div></div>';
+    pwtBoardBind();
+    var got = PB.at[it.qid] ? Promise.resolve(PB.at[it.qid]) : call('pwtBoardAt', A.code, sid, it.qid);
+    got.then(function (r) {
+      if (!PB || PB.no !== no) return; PB.at[it.qid] = r;
+      var q = r.question, tries = r.tries || [], figs = function (pos, L) { return (q.figures || []).filter(function (f) { return pos === 'before' ? ['after_stem', 'in_stem', 'in_choice'].indexOf(f.position) < 0 : f.position === pos && (L === undefined || f.choice === L); }).map(function (f) { return figHtml(f, true); }).join(''); };
+      var W = { right: '✓ Right on the first try', fixed: '✓ Fixed', wrong: '✗ Not right', skipped: 'Your teacher skipped this question.' };
+      var h = '<p class="pb-st ' + it.status + '">' + W[it.status] + '</p>' + figs('before') + '<div class="stem">' + q.stem_html + '</div>' + figs('after_stem');
+      if ((q.type || 'mcq') === 'mcq') h += '<div class="pb-chs">' + (q.choices || []).map(function (c) {
+        var t = tries.filter(function (x) { return String(x.a).toUpperCase() === c.label; })[0];
+        return '<div class="pb-ch' + (t ? (t.ok ? ' ok' : ' no') : '') + '"><span class="ltr">' + esc(c.label) + '</span><span class="ctext">' + c.html + figs('in_choice', c.label) + '</span>' + (t ? '<b class="pb-tk">' + (t.ok ? '✓' : '✗') + '</b>' : '') + '</div>';
+      }).join('') + '</div>';
+      else h += '<p class="pb-tries">' + (tries.length ? 'Your answers: ' + tries.map(function (t) { return esc(t.a) + ' <span class="' + (t.ok ? 'ok' : 'no') + '">' + (t.ok ? '✓' : '✗') + '</span>'; }).join(' · ') : 'No answer') + '</p>';
+      var box = $('#pb-q'); box.innerHTML = h; typeset(box);
+    }).catch(function (e) { var box = $('#pb-q'); if (box) box.innerHTML = '<p class="err">' + esc(errMsg(e)) + '</p>'; });
+  }
+  function pwtBoardBind() {
+    $$('[data-pbn]').forEach(function (b) { b.onclick = function () { var n = +b.getAttribute('data-pbn'), x = PB.list[n - 1]; if (x && x.now) { pwtBoardClose(); return; } pwtBoardShow(n); }; });
+    var p = $('#pb-prev'), n = $('#pb-next'), m = $('#pb-mark');
+    if (p) p.onclick = function () { pwtBoardShow(PB.no - 1); };
+    if (n) n.onclick = function () { pwtBoardShow(PB.no + 1); };
+    if (m) m.onclick = function () { var it = PB.list[PB.no - 1]; pwtMarkSet(it.qid, !VW.marks[it.qid], function () { if (PB) pwtBoardShow(PB.no); }); };
+  }
+  function pwtMarkSet(qid, on, after) {
+    if (!VW || !VW.pwt) return; var sid = VW.pwtSid, was = !!VW.marks[qid];
+    if (on) VW.marks[qid] = true; else delete VW.marks[qid]; if (after) after();
+    call('pwtMarkQ', A.code, sid, qid, !!on).then(function (r) {
+      if (r && r.ok === false) { if (was) VW.marks[qid] = true; else delete VW.marks[qid]; if (after) after(); toast(r.msg || 'Try again.', 2500); return; }
+      toast(on ? 'Marked ⚑' : 'Mark removed', 1500);
+    }).catch(function (e) { if (VW && VW.marks) { if (was) VW.marks[qid] = true; else delete VW.marks[qid]; } if (after) after(); toast(errMsg(e), 3000); });
+  }
+  /** #138 the check said: this is the last question (End pressed / the N-th) → Next = Finish. */
+  function pwtLastFrom(r) {
+    if (!VW || !VW.pwt || !r || r.last === undefined) return;
+    var ch = !!r.last !== !!VW.pwt.last; VW.pwt.last = !!r.last; VW.pwt.ending = !!r.ending;
+    if (r.last) VW.pre = null;
+    if (ch && curQ()) fixBar(curQ());
+  }
+  /** #138 Next → on screen: the time and the way it came go to Perf_Log and the teacher's Control. Fire and forget. */
+  function pwtPerf(sid, ms, keyMs, path) { call('pwtPerfNote', A.code, sid, { ms: ms, key_ms: keyMs || 0, path: path }).catch(function () {}); }
   function pwtBar(q) {
     var bar = $('#view-bar'), P = VW.pwt || {};
     if (PEN.qid !== q.qid) penNewQuestion(q.qid);
@@ -2228,12 +2318,18 @@
                 '<span class="muted">Try ' + ((q.n_tries || 0) + 1) + '</span>';
     var msg = q.status === 'open' ? (VW.msg[q.qid] || '') : '';
     var can = q.status === 'right' || q.status === 'fixed' || q.status === 'skipped';   // #114 only the student's own right answer (or the teacher's skip)
-    bar.innerHTML = '<span><b>' + esc(q.label || '') + '</b></span>' + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
+    var kN = P.n_max ? '<span class="pwt-kn" id="pwt-kn" title="Question ' + (q.no || '') + ' of ' + P.n_max + '">' + (q.no || '') + ' / ' + P.n_max + '</span>' : '';   // #138 session length
+    var tried = q.status !== 'open' || (q.n_tries || 0) > 0, mk = !!(VW.marks && VW.marks[q.qid]);
+    bar.innerHTML = ((q.no || 0) > 1 ? '<button type="button" class="btn-outline pwt-bd-btn" id="pwt-bd" title="Look back at your questions">‹ Questions</button>' : '') +   // #138 the board
+      '<span><b>' + esc(q.label || '') + '</b></span>' + kN + state + (msg ? '<span class="fix-msg">' + msg + '</span>' : '') +
       (q.status === 'open' ? '<button type="button" class="btn-blue" id="btn-check"' + (VW.wait === q.qid ? ' disabled aria-busy="true">Check …' : '>Check') + '</button>' : '') +   // #123 Check waits for the key
-      (can ? '<button type="button" class="btn-blue" id="btn-pwt-next">Next question</button>' : '') +
+      (can ? '<button type="button" class="btn-blue" id="btn-pwt-next">' + (P.last ? 'Finish' : 'Next question') + '</button>' : '') +
+      (tried && q.status !== 'skipped' ? '<button type="button" class="btn-outline pwt-mark' + (mk ? ' on' : '') + '" id="pwt-mark" aria-pressed="' + mk + '" title="Mark it to ask your teacher">⚑ ' + (mk ? 'Marked' : 'Mark') + '</button>' : '') +
       '<span class="muted fix-best">First try: <b id="pwt-ft">' + (P.right || 0) + '/' + (P.answered || 0) + '</b></span>';
     var cb = $('#btn-check'); if (cb) cb.onclick = function () { doCheck(q, cb); };
     var nb = $('#btn-pwt-next'); if (nb) nb.onclick = function () { pwtNextQ(nb); };
+    var bd = $('#pwt-bd'); if (bd) bd.onclick = function () { pwtBoardOpen(Math.max(1, (q.no || 1) - 1)); };
+    var mb = $('#pwt-mark'); if (mb) mb.onclick = function () { pwtMarkSet(q.qid, !(VW.marks && VW.marks[q.qid]), function () { if (curQ() && curQ().qid === q.qid) fixBar(q); }); };
   }
   /** #117 the page was on a question that is no longer the open one: say that nothing was saved for it, show the open one. */
   function pwtStale(d) {
@@ -2254,13 +2350,15 @@
     var onQ = (curQ() || {}).qid || '';
     var pre = VW.pre && VW.pre.after === onQ ? VW.pre : null;
     if (pre) { pwtNextPre(sid, onQ, pre); return; }
+    var t0 = Date.now(), lab = (VW.pwt && VW.pwt.last) ? 'Finish' : 'Next question';
     whenSaved(function () {
       call('pwtNext', A.code, sid, onQ).then(function (d) {
-        if (d && d.ok === false) { btn.disabled = false; btn.textContent = 'Next question'; toast(d.msg || 'Try again.', 2500); return; }
+        if (d && d.ok === false) { btn.disabled = false; btn.textContent = lab; toast(d.msg || 'Try again.', 2500); return; }
         if (d && d.stale) { pwtStale(d); return; }
         try { penSet(false); penRemove(); } catch (e) {}
         pwtShowQ(sid, d);
-      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Next question'; toast(errMsg(e), 3000); });
+        if (!d.ended && !d.empty) pwtPerf(sid, Date.now() - t0, 0, 'server');   // #138
+      }).catch(function (e) { btn.disabled = false; btn.textContent = lab; toast(errMsg(e), 3000); });
     });
   }
   /** #123 Next with the prefetched question: show it at once; the server confirms in the background (lock, #117 rules) and
@@ -2272,7 +2370,7 @@
     q.status = 'open'; q.n_tries = 0; q.tries_left = null; q.tried = []; q.answer = ''; q.asked = false; q.ask_note = ''; q.can_next = false;
     var d = { ok: true, session_id: sid, form_id: sid, title: d0.title, question_font: d0.question_font, reference_sheet: d0.reference_sheet, reference_html: d0.reference_html,
               parts: d0.parts, questions: [q], settings: d0.settings, max_tries: d0.max_tries, best: VW.best, ask_note_max: d0.ask_note_max,
-              pwt: { n: q.no, answered: P.answered, right: P.right, scope: P.scope } };
+              pwt: { n: q.no, answered: P.answered, right: P.right, scope: P.scope, n_max: P.n_max, last: !!(P.n_max && q.no >= P.n_max), ending: false } };
     try { penSet(false); penRemove(); } catch (e) {}
     pwtShowQ(sid, d); VW.wait = q.qid; fixBar(curQ());
     A.pwtT = { show: Date.now() - t0, key: null, swap: false };
@@ -2289,7 +2387,8 @@
     if (r.same) {                                                       // the prefetched question is the open one: the key, the counts
       VW.wait = null; if (r.fk) VW.fk[q.qid] = r.fk; if (r.best) VW.best = r.best;
       if (r.pwt) { VW.pwt.answered = r.pwt.answered; VW.pwt.right = r.pwt.right; }
-      A.pwtT.key = Date.now() - t0; A.pwtT.server = r.t;
+      A.pwtT.key = Date.now() - t0; A.pwtT.server = r.t; pwtPerf(sid, A.pwtT.show, A.pwtT.key, 'peek');   // #138
+      if (r.pwt) { VW.pwt.last = !!r.pwt.last; VW.pwt.ending = !!r.pwt.ending; VW.pwt.n_max = r.pwt.n_max; }
       var cur = curQ(); if (cur && cur.qid === q.qid) {
         var cb = $('#btn-check'); if (cb) { cb.disabled = false; cb.removeAttribute('aria-busy'); cb.textContent = 'Check'; }
         var ft = $('#pwt-ft'); if (ft) ft.textContent = (VW.pwt.right || 0) + '/' + (VW.pwt.answered || 0);
@@ -2378,7 +2477,8 @@
           if (r.stale) { pwtStale(r); return; }
           if (r.skipped) { pwtSkipped(q, r); return; }
           if (!r.ok) { toast(r.msg || 'Try again.', 2500); return; }
-          if (r.level_changed && VW.pwt) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123 the plan follows the new level
+          pwtLastFrom(r);                                               // #138
+          if (r.level_changed && VW.pwt && !VW.pwt.last) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123 the plan follows the new level
           if (r.correct !== mine.correct || r.status !== mine.status) applyCheck(q, ans, r);      // the server decides
           else if (r.best) { VW.best = r.best; var bb = $('#fix-best'); if (bb && curQ() && curQ().qid === q.qid) bb.textContent = r.best.right + '/' + r.best.n; }
         } });
@@ -2390,8 +2490,8 @@
       if (r.stale) { pwtStale(r); return; }
       if (r.skipped) { pwtSkipped(q, r); return; }
       if (!r.ok) { btn.disabled = false; toast(r.msg || 'Try again.', 2500); return; }
-      applyCheck(q, ans, r);
-      if (r.level_changed && VW && VW.pwt) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123
+      applyCheck(q, ans, r); pwtLastFrom(r);                           // #138
+      if (r.level_changed && VW && VW.pwt && !VW.pwt.last) { VW.pre = null; pwtPeek(VW.pwtSid, q.qid); }   // #123
     }).catch(function (e) { btn.disabled = false; toast(errMsg(e), 3000); });
   }
   /* ================= #50 teacher go-over =================
@@ -2465,7 +2565,7 @@
       if (G.undo && G.undo.qid === q.qid) h += '<button type="button" class="hz-link" id="go-undo">Undo</button>';
     }
     if (G.filter) h += '<label class="go-wo"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + '> Wrong only</label>';
-    if (!PRES) h += '<span class="go-end">' + goAskHtml(G, q) + goChkHtml(G, q) + goMkHtml(G, q) +   // #111 the open Ask + Resolve; #68 the mistake type, right before Details
+    if (!PRES) h += '<span class="go-end">' + goFlagHtml(G, q) + goAskHtml(G, q) + goChkHtml(G, q) + goMkHtml(G, q) +   // #111 the open Ask + Resolve; #68 the mistake type, right before Details
       '<button type="button" class="btn-outline go-det" id="go-det">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>';
     var notes = [];
     if (m && m.placement) notes.push('Placement test item: the Placement forms keep their own levels — this level is for practice, Mixed and assignments.');
@@ -2568,6 +2668,7 @@
     return '<span class="pres-nav" role="group" aria-label="Questions of this session"><button type="button" class="btn-outline" id="pv-back"' + (nv.prev ? '' : ' disabled') + ' title="The question before">◀ Back</button>' +
       '<button type="button" class="btn-outline" id="pv-fwd"' + (nv.next ? '' : ' disabled') + ' title="The next question">Forward ▶</button>' +
       (nv.past ? '<button type="button" class="btn-blue" id="pv-cur" title="Back to the student\'s question">Current</button>' : '') + '</span>' +
+      (L.ending ? '<span class="pwt-ending" id="pv-ending">Ending — student is finishing the last question</span>' : '<button type="button" class="btn-outline pres-end" id="pv-end" title="End the session (tap twice)">End</button>') +   // #138 End on Present
       '<span class="pres-r"><span class="pres-z" role="group" aria-label="Text size"><button type="button" class="btn-outline pz" id="pz-out" aria-label="Smaller text" title="Smaller text">A−</button>' +
       '<button type="button" class="btn-outline pz" id="pz-in" aria-label="Bigger text" title="Bigger text">A+</button></span>' +
       '<label class="pres-auto" title="Refresh by itself (this device)"><span class="sr-only">Auto refresh</span><select id="pa-auto">' +
@@ -2604,6 +2705,11 @@
       if (f) f.onclick = function () { go(nv.next); };
       if (c) c.onclick = function () { if (ui.current) ui.current(); };
       if (au) au.onchange = function () { presAutoSet(Number(au.value)); if (ui.auto) ui.auto(Number(au.value)); };
+      var en = $('#pv-end'); if (en && ui.end) en.onclick = function () {      // #138 tap twice, like Math Gym's Present
+        if (!en.classList.contains('arm')) { en.classList.add('arm'); en.textContent = 'Tap again to end'; setTimeout(function () { if (en.classList.contains('arm')) { en.classList.remove('arm'); en.textContent = 'End'; } }, 4000); return; }
+        en.classList.remove('arm'); en.disabled = true; en.textContent = 'Ending…';
+        ui.end(function (r) { if (!r) { en.disabled = false; en.textContent = 'End'; } });
+      };
     }
   }
   /** #118 Present shows the question as the student sees it: a wrong try crossed out, a right try marked, the choice the
@@ -2635,6 +2741,12 @@
     var open = row.students.filter(function (s) { return s.asked && s.ask_status === 'open' && s.set_id; });
     var done = ((G.resHere || {})[q.qid] || []).filter(function (s) { return s.ask_status === 'resolved'; });
     return open.length || done.length ? { row: row, open: open, done: done } : null;
+  }
+  /** #138 ⚑ the student(s) who marked this question in Practice with teacher (to ask about it). */
+  function goFlagHtml(G, q) {
+    var row = G.rows && G.rows.filter(function (r) { return r.qid === q.qid; })[0]; if (!row) return '';
+    var who = row.students.filter(function (s) { return s.marked; }); if (!who.length) return '';
+    return '<span class="go-flag" title="' + esc(who.map(function (s) { return s.name; }).join(', ')) + '">⚑ Marked' + (who.length > 1 ? ' · ' + who.length : '') + '</span>';
   }
   function goAskHtml(G, q) {
     var a = goAsk(G, q); if (!a) return '';

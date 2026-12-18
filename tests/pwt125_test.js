@@ -46,7 +46,7 @@ const T = 'TEACH-FX-9';
     await s.click(B + '.q-elim'); await s.click(B + '.ch-row[data-l="' + key + '"] .ch'); await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
     check(!(await vis(B + '.q-elim')), 'right → the question is done: no ABC any more');
     check(errs === 0, 'no page errors');
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close(); process.exit(H.summary() ? 1 : 0);

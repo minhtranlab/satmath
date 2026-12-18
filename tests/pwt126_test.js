@@ -68,7 +68,7 @@ const PLAINKEY = /"(key|keys|accepted|rationale_html|pre_key)"\s*:/;
     check(pre1.mode === 'present' && pre1.qid === ln.qid, 'Present prefetched the student\'s next question (Up next #1) + its key, quietly');
     check(await t.$eval('#scr-test .q.on', e => e.getAttribute('data-qid')) === q1, '… and still shows the open question');
     const nIdle = E.st.rpcLog.length; await sleep(3500);
-    check(E.st.rpcLog.length === nIdle, 'idle 3.5 s on Present → 0 server calls (no polling)');
+    check(E.st.rpcLog.slice(nIdle).every(r => r.fn === 'pwtState' || r.fn === 'pwtPlanV'), 'idle 3.5 s on Present → no server calls but the #138 state ping (cache only)');
     await right(); const q2 = await next();
     check(q2 === pre1.qid, 'the student\'s Next opened that question');
     let n0 = E.st.rpcLog.length;
@@ -87,7 +87,8 @@ const PLAINKEY = /"(key|keys|accepted|rationale_html|pre_key)"\s*:/;
     G().fresh(); const used = String(row('Sets', sid).qids).split(',');
     const X = G().ctx.livePool_().map(r => String(r.qid)).find(q => used.indexOf(q) < 0 && q !== pre2.qid && keyQ(q).mcq);
     G().fresh(); G().call('pwtAssign', [T, sid, { code: X }]);
-    await right(); const q3 = await next();
+    await right(); await s.waitForFunction(x => window.SMLX && SMLX.pre() && SMLX.pre().qid === x, X, { timeout: 10000 });   // #138 the student page sees the change within ~3 s
+    const q3 = await next();
     check(q3 === X && q3 !== pre2.qid, 'teacher Assign next after the prefetch → the student opened the teacher\'s question');
     n0 = E.st.rpcLog.length;
     await t.click('#gl-ref');
@@ -137,7 +138,7 @@ const PLAINKEY = /"(key|keys|accepted|rationale_html|pre_key)"\s*:/;
     // 4. grid-in directions fold to the left
     const used2 = String(row('Sets', sid).qids).split(',');
     const SPR = ['FX1-008', 'FX1-004', 'FX1-005'].find(q => used2.indexOf(q) < 0);
-    G().fresh(); G().call('pwtAssign', [T, sid, { code: SPR }]); await right(); const q5 = await next();
+    G().fresh(); G().call('pwtAssign', [T, sid, { code: SPR }]); await right(); await s.waitForFunction(x => SMLX.pre() && SMLX.pre().qid === x, SPR, { timeout: 10000 }); const q5 = await next();   // #138 seen within ~3 s
     check(q5 === SPR, 'a grid-in question is open (' + SPR + ')');
     const sprS = await s.$eval('#scr-test', e => ({ split: !!e.querySelector('.q.on.spr-split'), fold: e.classList.contains('spr-fold') }));
     check(sprS.split && !sprS.fold, 'student: the directions pane is open by default, with a fold tab');
@@ -164,7 +165,7 @@ const PLAINKEY = /"(key|keys|accepted|rationale_html|pre_key)"\s*:/;
     check(await wPane(t) > 200, 'Present: the tab opens them');
     await shot(t, 'pwt126_present_gridin_open');
     check(errs === 0, 'no page errors');
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close(); process.exit(H.summary() ? 1 : 0);

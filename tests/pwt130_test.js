@@ -33,7 +33,7 @@ console.log('[server: slow-right does not count]');
   check(!ft.some(t => t.qid === a1.q) && ft.some(t => t.qid === a2.q) && ft.find(t => t.qid === a3.q).right === false, 'skill bars / mastery (first tries): the slow right is not there; the others are');
   const ms = G.call('mySkills', [SC]);
   check(ms.ok !== false && !JSON.stringify(ms).includes(a1.q), 'My skills: nothing from the slow right');
-  G.fresh(); G.call('pwtEnd', [T, sid]);
+  G.fresh(); G.call('pwtEnd', [T, sid, true]);
   G.fresh(); const res = G.call('teacherResult', [T, sid]);
   const P = res.pwt, row = P.questions.find(x => x.qid === a1.q);
   check(P.n === 3 && P.right === 2 && P.wrong === 1 && P.slow === 1 && row.status === 'slow', 'session summary: 2 right · 1 wrong of 3 counted; the slow right listed as "slow" (' + JSON.stringify({ n: P.n, right: P.right, wrong: P.wrong, slow: P.slow }) + ')');
@@ -147,7 +147,7 @@ console.log('[server: pwtLiveAt + qids]');
       G().fresh(); const q = G().call('pwtOpen', [SC3, sid3]).questions[0].qid, k = kq(G(), q);
       G().fresh(); G().call('pwtCheck', [SC3, sid3, q, k.key, i === 1 ? 600 : 40, 1]); G().fresh(); G().call('pwtNext', [SC3, sid3, q]);
     }
-    G().fresh(); G().call('pwtEnd', [T, sid3]);
+    G().fresh(); G().call('pwtEnd', [T, sid3, true]);
     await t.evaluate(id => SMLX.call('teacherResult', SMLX.A.code, id).then(SMLX.renderResult), sid3); await t.waitForSelector('#scr-result.on #pwt-qs');
     const tv = await t.evaluate(() => ({ st: [...document.querySelectorAll('#pwt-qs tbody tr td:nth-child(5)')].map(x => x.textContent), line: !!document.querySelector('#pwt-slowline'), r: document.querySelector('#score-first .v').textContent }));
     check(tv.st[1] === 'Right (slow — not counted)' && tv.line && tv.r === '2/2', '#131 teacher summary: "Right (slow — not counted)" + the line under the scores (Right 2/2)');

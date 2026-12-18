@@ -60,7 +60,7 @@ console.log('[server: the teacher sees the pick after a cache wipe]');
   P.p[k] = JSON.stringify({ code: SC, qid: q, v: 'B', x: '', at: 1 });  // an older copy in the properties
   G.fresh(); const L2 = JSON.stringify(G.call('pwtLive', [T, sid, 'control', []]));
   check(/"typing":"D"/.test(L2), 'the newer of the two copies wins (cache D, older properties B → D)');
-  G.fresh(); G.call('pwtEnd', [T, sid]);
+  G.fresh(); G.call('pwtEnd', [T, sid, true]);
   check(!(k in P.p) && !G.cache.has(k), 'End → the kept pick is deleted (cache + properties)');
 }
 

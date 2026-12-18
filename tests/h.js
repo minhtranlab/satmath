@@ -106,3 +106,10 @@ async function badgeLayout(page) {
   });
 }
 module.exports.badgeLayout = badgeLayout;
+/** #138 End on Control = the student finishes the open question first ("ending"); the old tests want it ended now → "End now". */
+async function endNowIfEnding(p) {
+  try { await p.waitForSelector('#pc-endnow', { timeout: 4000 }); } catch (e) { return false; }
+  await p.click('#pc-endnow'); await p.waitForSelector('#modal-root.on'); await p.click('#modal-root .btns .btn-blue');
+  return true;
+}
+module.exports.endNowIfEnding = endNowIfEnding;

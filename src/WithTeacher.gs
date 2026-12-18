@@ -25,8 +25,34 @@ function pwtLiveOf_(codeN) { return pwtRows_().filter(function (r) { return norm
 function pwtSkills_(t) { var s = clean_(t.skills); return s === '*' || !s ? ['*'] : s.split(/[,\s]+/).filter(String); }
 function pwtScopeName_(t) { var k = pwtSkills_(t); return k[0] === '*' ? 'Random — all skills' : k.map(function (x) { return skillName_(x) || x; }).join(' · '); }
 
+/* #138 (Math Gym #215 / #239) session length, End = finish the question in progress, screens in step */
+function pwtNMax_(t) { var n = Number(t && t.n_max) || 0; return n > 0 ? n : 0; }
+function pwtEnding_(t) { return !!clean_(t && t.end_req); }
+/** The open question is finished (the student's own right answer, or the teacher's skip). No open question → true. */
+function pwtCurDone_(t, s) {
+  var cur = clean_(t.current_qid); if (!cur) return true;
+  var r = respAllOf_(s.set_id).filter(function (x) { return String(x.qid) === cur; })[0];
+  return !!(r && (Number(r.best_correct) === 1 || keySkip_(r)));
+}
+/** No new question after this one: the teacher pressed End (the student finishes the open one) or the N-th is open. */
+function pwtLast_(t, s) { return pwtEnding_(t) || (pwtNMax_(t) > 0 && setQids_(s).length >= pwtNMax_(t)); }
+/** Control ⇄ Present in step: the session's state (open / ending / ended) + a stamp of the last change, in the script cache
+ *  only (no Sheet read) — read by the teacher screens every 5 s (pwtState); the same browser hears it at once (BroadcastChannel). */
+function pwtStatePut_(sid, st) { try { CacheService.getScriptCache().put('pwt_st_' + String(sid), JSON.stringify({ st: st, v: Date.now() }), 21600); } catch (e) {} }
+function pwtState(code, sid) {
+  requireTeacher_(code);
+  var v = null; try { v = JSON.parse(CacheService.getScriptCache().get('pwt_st_' + String(sid)) || 'null'); } catch (e) { v = null; }
+  return { ok: true, session_id: String(sid), st: v ? v.st : '', v: v ? v.v : 0 };
+}
+/** #138 (Math Gym #239) the teacher's last change to Up next (Assign next, Up next edit / Swap): a stamp in the cache. The
+ *  student page compares it with its peek's stamp every 3 s and peeks again when it is newer, so what Next shows at once is
+ *  still the teacher's next question. */
+function pwtPlanBump_(sid) { try { CacheService.getScriptCache().put('pwt_pv_' + String(sid), String(Date.now()), 21600); } catch (e) {} }
+function pwtPlanV_(sid) { try { return Number(CacheService.getScriptCache().get('pwt_pv_' + String(sid)) || 0) || 0; } catch (e) { return 0; } }
+function pwtPlanV(code, sid) { requireStudent_(code); return { ok: true, v: pwtPlanV_(sid) }; }
+
 /** Teacher: start a session for one student. skills = ['H.B', …] or ['*']; level = E / M / H. */
-function pwtStart(code, studentCode, skills, level) {
+function pwtStart(code, studentCode, skills, level, nMax) {
   requireTeacher_(code);
   var st = findStudent_(studentCode); if (!st) throw new Error('FORM: Student not found.');
   var codeN = normCode_(st.student_code);
@@ -34,6 +60,7 @@ function pwtStart(code, studentCode, skills, level) {
   skills = (skills || []).map(function (x) { return String(x || '').trim(); }).filter(String);
   if (skills.indexOf('*') >= 0 || !skills.length) skills = ['*'];
   else { skills = skills.filter(function (k) { return !!skillName_(k); }); if (!skills.length) throw new Error('FORM: Pick at least one skill.'); }
+  nMax = [5, 10, 20].indexOf(Number(nMax)) >= 0 ? Number(nMax) : 0;           // #138 session length: Unlimited · 5 · 10 · 20
   var lock = scriptLock_(); lock.waitLock(20000);
   try {
     var old = pwtLiveOf_(codeN); if (old) pwtFinish_(old);
@@ -41,8 +68,9 @@ function pwtStart(code, studentCode, skills, level) {
     appendObjects_('Sets', [{ set_id: sid, student_code: codeN, kind: PWT_KIND, skill: '', subskill: '', n: 0, qids: '', level_at_start: level, slots: '',
                               created_at: now, status: 'in_progress', events_saved: 0, last_saved_at: now }]);
     appendObjects_('Teacher_Sessions', [{ session_id: sid, student_code: codeN, skills: txt_(skills.join(',')), start_level: level, level_now: level,
-                                          status: 'live', current_qid: '', next_qid: '', good_streak: 0, created_at: now, ended_at: '' }]);
-    return { ok: true, session_id: sid, student: String(st.name || codeN), scope: pwtScopeName_({ skills: skills.join(',') }), level: level };
+                                          status: 'live', current_qid: '', next_qid: '', good_streak: 0, created_at: now, ended_at: '', n_max: nMax || '', end_req: '' }]);
+    pwtStatePut_(sid, 'open');
+    return { ok: true, session_id: sid, student: String(st.name || codeN), scope: pwtScopeName_({ skills: skills.join(',') }), level: level, n_max: nMax };
   } finally { lock.releaseLock(); }
 }
 
@@ -109,12 +137,16 @@ function respAllOf_(setId) { return readTable_('Responses').rows.filter(function
 
 var _pwtTm = null;                                                         // #123 server timings of one pwtNext (ms), for the report
 /** Serve the current question (pick one when none is open). Returns {t, s, qid} or {ended}. */
-function pwtCurrent_(t, s, forceNext) {
+function pwtCurrent_(t, s, forceNext, wantQid) {
   var cur = clean_(t.current_qid);
   if (cur && !forceNext) return cur;
   var used = {}; setQids_(s).forEach(function (q) { used[q] = 1; });
   var nx = clean_(t.next_qid), p = null, assigned = false, plan = pwtPlanOf_(t);
-  if (nx && !used[nx] && libQuestions_([nx]).length) { p = { qid: nx }; assigned = true; }   // "Assign next" first
+  wantQid = String(wantQid || '');
+  if (wantQid && !used[wantQid] && libQuestions_([wantQid]).length) {    // #138 (Math Gym #239) the page already SHOWS this one (its peek): it is held, never swapped
+    p = { qid: wantQid }; assigned = wantQid === nx; plan = plan.filter(function (x) { return x && x.qid !== wantQid; });
+  }
+  else if (nx && !used[nx] && libQuestions_([nx]).length) { p = { qid: nx }; assigned = true; }   // "Assign next" first
   var Tp = Date.now();
   if (!p) { plan = pwtPlanFill_(t, s, plan); if (plan.length) p = plan.shift(); }
   if (!p) p = pwtPick_(t, s);
@@ -150,7 +182,7 @@ function pwtPayload_(t, s, qid) {
             parts: [{ part: SET_PART, title: PWT_TITLE, layout: p.layout, spr_layout: p.spr_layout, choices: 4, calculator: true, reference: true, annotate: true, directions_html: p.directions_html }],
             questions: [o], settings: { desmos_api_key: desmosKey_() }, max_tries: mcqMax_(),
             best: { right: rows.filter(function (x) { return Number(x.best_correct) === 1; }).length, n: Math.max(answered, 1) },
-            pwt: { n: q.display_no, answered: answered, right: right1, scope: pwtScopeName_(t) }, ask_note_max: Number(getSettings_().ask_note_max) || 200 };
+            pwt: { n: q.display_no, answered: answered, right: right1, scope: pwtScopeName_(t), n_max: pwtNMax_(t), last: pwtLast_(t, s), ending: pwtEnding_(t) }, ask_note_max: Number(getSettings_().ask_note_max) || 200 };
   // #114 the encoded key of THIS open question (#43: Check is decided in the browser at once; pwtCheck records it and is the truth)
   if (o.status === 'open') d.fk = { qid: q.qid, k: encKey_(keyList_(q), String(s.set_id) + '|' + q.qid), max: mcqMax_(), letters: choiceLetters_(q) };
   return d;
@@ -161,7 +193,13 @@ function pwtStudent_(code, sid) {
   var s = findSet_(sid); if (!s) throw new Error('SESSION: This session was not found.');
   return { t: t, s: s };
 }
-function pwtEndedView_(s) { return { ok: true, ended: true, by_teacher: true, session_id: String(s.set_id), submitted: isFinished_(s) }; }
+function pwtEndedView_(s, why) { return { ok: true, ended: true, by_teacher: why !== 'length', done_all: why === 'length', session_id: String(s.set_id), submitted: isFinished_(s) }; }
+/** #138 the open question is finished and no new one comes (End pressed, or the N-th done) → the session ends → the summary. */
+function pwtEndNow_(t, s) {
+  var why = pwtEnding_(t) ? 'teacher' : 'length';
+  var s2 = pwtFinish_(t) || s;
+  return pwtEndedView_(s2, why);
+}
 /** #117 The page was on a question that is not the session's open one (an old tab, a reload race): nothing is saved for it,
  *  the student is told so and gets the open question (its tries / state as saved). */
 function pwtStaleView_(t, s) {
@@ -173,7 +211,7 @@ function pwtStaleView_(t, s) {
 /** #114 Student (after a reload): is this session still live? Nothing else — the summary opens with "Your teacher ended the session." */
 function pwtStatus(code, sid) {
   var x = pwtStudent_(code, sid);
-  return String(x.t.status) === 'live' ? { ok: true, live: true } : pwtEndedView_(x.s);
+  return String(x.t.status) === 'live' ? { ok: true, live: true, ending: pwtEnding_(x.t) } : pwtEndedView_(x.s);
 }
 
 /** Student: open the session (the current question; a new one when none is open). */
@@ -182,6 +220,7 @@ function pwtOpen(code, sid) {
   try {
     var x = pwtStudent_(code, sid);
     if (String(x.t.status) !== 'live') return pwtEndedView_(x.s);
+    if (clean_(x.t.current_qid) && pwtLast_(x.t, x.s) && pwtCurDone_(x.t, x.s)) return pwtEndNow_(x.t, x.s);   // #138 reopened after the last one
     var qid = pwtCurrent_(x.t, x.s, false);
     if (!qid) return { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' };
     return pwtPayload_(x.t, x.s, qid);
@@ -190,8 +229,18 @@ function pwtOpen(code, sid) {
 
 /** Student: one try of the open question (try 1 = the first try of Practice; later tries = Fix). Right / wrong only. */
 function pwtCheck(code, sid, qid, answer, timeSec, tryNo) {
+  var T0 = Date.now(); _lockWait = 0;
+  var r = pwtCheck0_(code, sid, qid, answer, timeSec, tryNo);
+  try {                                                             // #138 the last question (End pressed / the N-th): Next = the summary
+    if (r && r.ok && !r.ended && !r.stale) { var t = pwtFind_(sid), s = findSet_(sid); if (t && s && String(t.status) === 'live') { r.last = pwtLast_(t, s); r.ending = pwtEnding_(t); } }
+  } catch (e) {}
+  perfLog_({ role: 'server', fn: 'pwtCheck', ms: Date.now() - T0, lock_ms: _lockWait, path: r && r.dup ? 'dup' : r && r.first ? 'try 1' : 'try', session: sid });
+  return r;
+}
+function pwtCheck0_(code, sid, qid, answer, timeSec, tryNo) {
   var lock = scriptLock_(); lock.waitLock(20000);
   try {
+    perfFlushIf_();
     var x = pwtStudent_(code, sid), t = x.t, s = x.s;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     qid = String(qid || '');
@@ -270,16 +319,24 @@ function pwtLevelStep_(t, s) {
  *  teacher changed the next question (Assign next / Up next edit / Swap) the server's question comes in full and wins.
  *  t.* = server timings in ms for the report (lock wait, read, pick + writes, payload). */
 function pwtNext(code, sid, onQid, wantQid) {
-  var T0 = Date.now(), lock = scriptLock_(); lock.waitLock(20000);
+  var T0 = Date.now(); _lockWait = 0;
+  var d = pwtNext0_(code, sid, onQid, wantQid, T0);
+  perfLog_({ role: 'server', fn: 'pwtNext', ms: Date.now() - T0, lock_ms: _lockWait, path: d && d.ended ? 'ended' : d && d.same ? 'same' : d && d.stale ? 'stale' : d && d.ok === false ? 'refused' : 'full', session: sid });
+  return d;
+}
+function pwtNext0_(code, sid, onQid, wantQid, T0) {
+  var lock = scriptLock_(); lock.waitLock(20000);
   var tm = { lock: Date.now() - T0 };
   try {
+    perfFlushIf_();
     var x = pwtStudent_(code, sid), t = x.t, s = x.s; tm.read = Date.now() - T0 - tm.lock;
     if (String(t.status) !== 'live') return pwtEndedView_(s);
     var cur = clean_(t.current_qid);
     if (onQid && cur && String(onQid) !== cur) return pwtStaleView_(t, s);   // #117 the page was on another question: show the current one
     var rc = cur ? respAllOf_(sid).filter(function (r) { return String(r.qid) === cur; })[0] : null;
     if (cur && !(rc && (Number(rc.best_correct) === 1 || keySkip_(rc)))) return { ok: false, msg: 'Get this one right first.' };   // #114 only the student's own right answer (or the teacher's skip)
-    _pwtTm = tm; var T1 = Date.now(), qid = pwtCurrent_(t, s, true); tm.pick = Date.now() - T1;
+    if (cur && pwtLast_(t, s)) { var e = pwtEndNow_(t, s); e.t = tm; return e; }   // #138 End pressed / the N-th done → the summary, no new question
+    _pwtTm = tm; var T1 = Date.now(), qid = pwtCurrent_(t, s, true, wantQid); tm.pick = Date.now() - T1;
     if (!qid) { updateRow_('Teacher_Sessions', t._row, { current_qid: '' }); return { ok: true, empty: true, msg: 'No more questions here. Your teacher can choose more.' }; }
     var T2 = Date.now(), d;
     if (wantQid && String(wantQid) === qid) d = pwtNextSame_(t, s, qid);     // #123 the prefetched question is the right one: key + counts only
@@ -298,7 +355,7 @@ function pwtNextSame_(t, s, qid) {
   return { ok: true, same: true, session_id: String(s.set_id),
            fk: { qid: qid, k: encKey_(keyList_(q), String(s.set_id) + '|' + qid), max: mcqMax_(), letters: choiceLetters_(q) },
            best: { right: rows.filter(function (x) { return Number(x.best_correct) === 1; }).length, n: Math.max(rows.length, 1) },
-           pwt: { n: no, answered: rows.length, right: right1, scope: pwtScopeName_(t) },
+           pwt: { n: no, answered: rows.length, right: right1, scope: pwtScopeName_(t), n_max: pwtNMax_(t), last: pwtLast_(t, s), ending: pwtEnding_(t) },
            q: { qid: qid, label: 'Q' + no, no: no, display_no: no, status: 'open', n_tries: 0, tried: [], can_next: false } };
 }
 /** #123 Student, while working on the open question: the planned NEXT question (Assign next, else Up next #1), CONTENT ONLY —
@@ -313,15 +370,17 @@ function pwtPlannedNext_(t, s) {
   return plan.length ? String(plan[0].qid) : '';
 }
 function pwtPeek(code, sid, afterQid) {
-  var T0 = Date.now(), x = pwtStudent_(code, sid), t = x.t, s = x.s;
+  var T0 = Date.now(), pv = pwtPlanV_(sid), x = pwtStudent_(code, sid), t = x.t, s = x.s;   // #138 pv first: a change after this read is newer
   if (String(t.status) !== 'live') return { ok: false };
+  if (pwtLast_(t, s)) return { ok: false, last: true };                    // #138 no question after this one
   var cur = clean_(t.current_qid); if (!cur || (afterQid && String(afterQid) !== cur)) return { ok: false };
   var qid = pwtPlannedNext_(t, s);
   if (!qid) return { ok: false };
   var q = libQuestions_([qid])[0]; if (!q) return { ok: false };
   var o = clientQuestion_(JSON.parse(JSON.stringify(q)), true), no = setQids_(s).length + 1;
   o.part = SET_PART; o.display_no = no; o.label = 'Q' + no; o.no = no;
-  return { ok: true, after: cur, qid: qid, question: o, t: Date.now() - T0 };
+  perfLog_({ role: 'server', fn: 'pwtPeek', ms: Date.now() - T0, lock_ms: 0, path: '', session: sid });
+  return { ok: true, after: cur, qid: qid, question: o, pv: pv, t: Date.now() - T0 };
 }
 
 /** Student: what is chosen / typed now — the script cache only (never the Sheet), read by the teacher's Refresh. */
@@ -372,12 +431,16 @@ function pwtLive(code, sid, mode, have) {
     info.right = rows.filter(function (r) { return Number(r.try1_correct) === 1 && !slowHelp_(r); }).length;   // #130
     info.best = rows.filter(function (r) { return Number(r.best_correct) === 1; }).length; info.next = ''; info.token = pwtToken_(sid);
     var nx = clean_(t.next_qid); if (nx) { var nq = questionRows_().filter(function (r) { return String(r.qid) === nx; })[0]; info.next = nq ? clean_(nq.code) || nx : nx; }
+    var qs0 = s ? setQids_(s) : [];                                    // #138 the student's ⚑ marks (Q numbers) + the last Next's time
+    info.marked = rows.filter(function (r) { return isYes_(r.marked); }).map(function (r) { return qs0.indexOf(String(r.qid)) + 1; }).filter(Boolean).sort(function (a, b) { return a - b; });
+    info.next_perf = pwtNextPerf_(sid);
   }
+  info.n_max = pwtNMax_(t); info.ending = pwtEnding_(t);              // #138 session length · End = finish the question in progress
   if (String(t.status) !== 'live') return { ok: true, live: info, ended: true };
   if (!present) {
     // #117 READ-ONLY: a plan that is out of date is re-planned for the screen only; the student's Next (or a teacher edit)
     // saves it inside the lock. (#116: a save here put an old current_qid back.)
-    info.upnext = pwtPlanView_(pwtPlanFill_(t, s, pwtPlanOf_(t)));    // #112 the next 3 the app plans (no answer)
+    info.upnext = pwtEnding_(t) ? [] : pwtPlanView_(pwtPlanFill_(t, s, pwtPlanOf_(t)));    // #112 the next 3 the app plans (no answer) · #138 ending: none
     var seen = {}, sk = pwtSkills_(t); info.skill_opts = [];
     SKILLS_.forEach(function (r) { if (!seen[r.skill]) { seen[r.skill] = 1; info.skill_opts.push({ skill: r.skill, name: r.skill_name }); } });
     if (sk[0] !== '*') info.skill_opts.sort(function (a, b) { return (sk.indexOf(b.skill) >= 0) - (sk.indexOf(a.skill) >= 0); });   // the scope's skills first
@@ -480,24 +543,34 @@ function pwtAssign(code, sid, spec) {
       qid = p.qid;
     }
     if (setQids_(s).indexOf(qid) >= 0) throw new Error('FORM: This question was already in this session.');
-    updateRow_('Teacher_Sessions', t._row, { next_qid: txt_(qid) });
+    updateRow_('Teacher_Sessions', t._row, { next_qid: txt_(qid) }); pwtPlanBump_(sid);   // #138 the student page peeks again
     var row = questionRows_().filter(function (r) { return String(r.qid) === qid; })[0] || {};
     return { ok: true, next: clean_(row.code) || qid, difficulty: String(row.difficulty || '') };
   } finally { lock.releaseLock(); }
 }
 
 /** Teacher: end the session → the set is submitted (Review, R) → the normal result screen. */
-function pwtEnd(code, sid) {
+/** #138 (Minh's rule, Math Gym #239): End while the student is on a question → the student FINISHES that question, then the
+ *  session ends (no new question; Up next is dropped) — "Ending — student is finishing the last question" on Present / Control.
+ *  No open question, or it is already finished → ends now. now = true (Control's "End now") ends at once. */
+function pwtEnd(code, sid, now) {
   requireTeacher_(code);
   var lock = scriptLock_(); lock.waitLock(30000);
   try {
     var t = pwtFind_(sid); if (!t) throw new Error('SESSION: This session was not found.');
+    var s0 = findSet_(sid);
+    if (!now && String(t.status) === 'live' && s0 && clean_(t.current_qid) && !pwtCurDone_(t, s0)) {
+      if (!pwtEnding_(t)) { updateRow_('Teacher_Sessions', t._row, { end_req: nowIso_(), next_qid: '', plan: '' }); t.end_req = nowIso_(); }
+      pwtStatePut_(sid, 'ending');
+      return { ok: true, session_id: String(sid), ending: true, submitted: false };
+    }
     var s = pwtFinish_(t);
     return { ok: true, session_id: String(sid), submitted: !!(s && isFinished_(s)) };
   } finally { lock.releaseLock(); }
 }
 function pwtFinish_(t) {
   var sid = String(t.session_id), s = findSet_(sid), now = nowIso_();
+  pwtStatePut_(sid, 'ended');                                         // #138 Control + Present follow
   if (String(t.status) !== 'ended') updateRow_('Teacher_Sessions', t._row, { status: 'ended', ended_at: now, current_qid: '', next_qid: '', revealed_qid: '' });
   t.status = 'ended'; pwtTypDel_(sid);                                // #128 the pick kept for the teacher goes with the session
   if (!s || isFinished_(s)) return s;
@@ -578,8 +651,48 @@ function pwtPlanEdit(code, sid, i, spec) {
     plan[i] = { qid: p.qid, skill: p.skill, level: p.level, want: level, fixed: true };
     for (var j = i + 1; j < plan.length; j++) if (!plan[j].fixed) plan[j] = null;          // the app re-plans the rest
     plan = pwtPlanFill_(t, s, plan);
-    pwtPlanSave_(t, plan);
+    pwtPlanSave_(t, plan); pwtPlanBump_(sid);                          // #138
     var DN = { E: 'Easy', M: 'Medium', H: 'Hard' };
     return { ok: true, upnext: pwtPlanView_(plan), note: p.level !== level || p.skill !== skill ? 'No ' + DN[level] + ' question left in ' + (skillName_(skill) || skill) + ' · nearest: ' + (skillName_(p.skill) || p.skill) + ' ' + DN[p.level] : '' };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------------- #138 (Math Gym #216 3A) the in-session board ----------------
+   The student looks back at the earlier questions of this session with their own answers (read only: the question, the tries,
+   right / fixed / skipped) — ‹ › or the strip of numbered squares — and can ⚑ Mark a question to ask about it (Responses.marked;
+   a flag on Control and in the session summary / go-over). No key, no explanation ever (the open question keeps its encoded key). */
+function pwtBoardList_(t, s) {
+  var all = respAllOf_(s.set_id), by = {}; all.forEach(function (r) { by[String(r.qid)] = r; });
+  var cur = clean_(t.current_qid);
+  return setQids_(s).map(function (qid, i) {
+    var r = by[qid], st = !r ? 'open' : keySkip_(r) ? 'skipped' : Number(r.try1_correct) === 1 ? 'right' : Number(r.best_correct) === 1 ? 'fixed' : 'wrong';
+    return { no: i + 1, qid: qid, status: st, now: qid === cur, marked: !!(r && isYes_(r.marked)), can_mark: !!r };
+  });
+}
+function pwtBoard(code, sid) {
+  var x = pwtStudent_(code, sid);
+  return { ok: true, session_id: String(sid), list: pwtBoardList_(x.t, x.s), n_max: pwtNMax_(x.t) };
+}
+/** One earlier question, read only: the question + the student's tries (no key, no explanation). */
+function pwtBoardAt(code, sid, qid) {
+  var x = pwtStudent_(code, sid), s = x.s; qid = String(qid || '');
+  var list = pwtBoardList_(x.t, s), it = list.filter(function (z) { return z.qid === qid; })[0];
+  if (!it) throw new Error('SESSION: This question is not in this session.');
+  var q = setQuestions_(s).filter(function (z) { return z.qid === qid; })[0]; if (!q) throw new Error('SESSION: Question not found.');
+  var o = clientQuestion_(JSON.parse(JSON.stringify(q)), true); o.label = 'Q' + it.no; o.no = it.no; o.display_no = it.no;
+  ['key', 'keys', 'accepted', 'key_data', 'rationale', 'rationale_html', 'explanation'].forEach(function (k) { delete o[k]; });
+  var tries = triesOf_(s.set_id, qid).map(function (z) { return { a: clean_(z.answer), ok: Number(z.correct) === 1 }; });
+  if (it.status === 'skipped') tries = [];
+  return { ok: true, item: it, question: o, tries: tries };
+}
+/** ⚑ Mark (on / off) a question of this session that the student has tried. */
+function pwtMarkQ(code, sid, qid, on) {
+  var lock = scriptLock_(); lock.waitLock(20000);
+  try {
+    var x = pwtStudent_(code, sid); qid = String(qid || '');
+    var r = respAllOf_(sid).filter(function (z) { return String(z.qid) === qid; })[0];
+    if (!r) return { ok: false, msg: 'Try this question first.' };
+    updateRow_('Responses', r._row, { marked: on ? 'Yes' : '' });
+    return { ok: true, qid: qid, marked: !!on, no: setQids_(x.s).indexOf(qid) + 1 };
   } finally { lock.releaseLock(); }
 }

@@ -62,7 +62,7 @@ console.log('[server]');
   G.fresh(); check(G.table('Tries').filter(t => t.set_id === sid).length === tries0, '… and nothing is saved for the old question');
   G.fresh(); const sn = G.call('pwtNext', ['FX-T01', sid, q4.qid]);
   check(sn.stale && sn.questions[0].qid === q5.qid && row(sid).current_qid === q5.qid, 'Next from a page on an old question → the current question, the session does not move');
-  G.fresh(); G.call('pwtEnd', [T, sid]);
+  G.fresh(); G.call('pwtEnd', [T, sid, true]);
 }
 
 (async () => {
@@ -122,7 +122,7 @@ console.log('[server]');
     check(n >= 8, n + ' questions done');
     check(follow === steps, 'the teacher\'s Live followed the student on every Refresh: ' + follow + '/' + steps);
     await shot(t, 'pwt117_live_strip_updated');
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     // a stale page on the student side: the session moved on without this page (e.g. another tab)
     G().fresh(); const SC2 = G().call('createStudent', [T, 'Race Kid 2 (test)', []]).student_code;
     G().fresh(); const sid2 = G().call('pwtStart', [T, SC2, ['*'], 'M']).session_id;
@@ -142,7 +142,7 @@ console.log('[server]');
     await sleep(6500); check(!!(await s2.$('#modal-root.on .pwt-stale')), 'the box stays until the student closes it (not a toast)');
     await s2.click('#modal-root .btns .btn-blue'); check(!(await s2.$('#modal-root.on')) && !!(await s2.$('#btn-check')), 'OK → closed, the current question with Check');
     check(errs === 0, 'no page errors');
-    G().fresh(); G().call('pwtEnd', [T, sid2]);
+    G().fresh(); G().call('pwtEnd', [T, sid2, true]);
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }
   await E.close();

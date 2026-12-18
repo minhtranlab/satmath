@@ -55,7 +55,7 @@ console.log('[server]');
   G.fresh(); const ft = X.firstTries_('FX-T01');
   check(!ft.some(x => x.qid === q1.qid || x.qid === q2.qid), 'skills + picking (first tries) leave the skipped questions out');
   // End → the next action shows the summary
-  G.fresh(); G.call('pwtEnd', [T, sid]);
+  G.fresh(); G.call('pwtEnd', [T, sid, true]);
   G.fresh(); const ce = G.call('pwtCheck', ['FX-T01', sid, q4.qid, 'A', 3]);
   check(ce.ended && ce.by_teacher && ce.submitted, 'after End the student\'s next Check → ended (by the teacher), the summary opens');
   G.fresh(); const stt = G.call('pwtStatus', ['FX-T01', sid]);
@@ -84,8 +84,8 @@ console.log('[server]');
     await H.login(s, E.url, 'FX-T01'); await s.waitForSelector('#pwt-card'); await s.tap('#pwt-go');
     await s.waitForSelector('#scr-test.pwt #btn-check'); await waitMath(s); await sleep(400);
     // idle: no calls at all from the student page
-    const n0 = E.st.rpcLog.length; await sleep(10000); const n1 = E.st.rpcLog.length;
-    check(n1 === n0, 'student page idle 10 s → ' + (n1 - n0) + ' server calls (no polling)');
+    const n0 = E.st.rpcLog.length; await sleep(10000); const idle = E.st.rpcLog.slice(n0), other = idle.filter(r => r.fn !== 'pwtPlanV');
+    check(other.length === 0 && idle.every(r => r.fn !== 'pwtPlanV' || /^\{"result":\{"ok":true,"v":\d+\}\}$/.test(r.res)), 'student page idle 10 s → no server calls except the #138 plan stamp (' + (idle.length - other.length) + ' × pwtPlanV, cache only, a number)');
     G().fresh(); const cur = () => { G().fresh(); return G().table('Teacher_Sessions').find(r => r.session_id === sid).current_qid; };
     const keyQ = qid => { const qq = G().ctx.libQuestions_([qid])[0]; return { key: String(G().ctx.keyList_(qq)[0]), mcq: (qq.type || 'mcq') === 'mcq' }; };
     let k = keyQ(cur());
@@ -147,7 +147,7 @@ console.log('[server]');
     // End: no push; the student sees the summary at the next action
     await c.click('#pc-ref'); await c.waitForFunction(() => /First try 1\/2/.test(document.querySelector('#pc-main').innerText), null, { timeout: 8000 });
     check(true, 'Control Refresh → First try 1/2 (the skipped one counts nothing)');
-    await c.click('#pc-end'); await c.waitForSelector('#modal-root.on'); await c.click('#modal-root .btns .btn-blue');
+    await c.click('#pc-end'); await c.waitForSelector('#modal-root.on'); await c.click('#modal-root .btns .btn-blue'); await H.endNowIfEnding(c);
     await c.waitForSelector('#scr-result.on #pwt-qs', { timeout: 15000 });
     const tTxt = await c.$eval('#scr-result', e => e.innerText);
     check(/Right\s*1\s*\/2/i.test(tTxt) && /Wrong\s*1\s*\/2/i.test(tTxt) && /Time/.test(tTxt) && !/Estimated score|Best Score/.test(tTxt), 'End → the teacher sees the summary (Right 1/2 · Wrong 1/2 · time · no SAT score)');
@@ -168,7 +168,7 @@ console.log('[server]');
     await s.click('#res-home'); await s.waitForSelector('#pwt-go'); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check'); await waitMath(s);
     G().fresh(); k = keyQ(G().table('Teacher_Sessions').find(r => r.session_id === sid2).current_qid);
     await pick(k.key); await s.click('#btn-check'); await s.waitForSelector('#btn-pwt-next'); await s.waitForFunction(() => window.SMLX && SMLX.WQ.list.length === 0);
-    G().fresh(); G().call('pwtEnd', [T, sid2]);
+    G().fresh(); G().call('pwtEnd', [T, sid2, true]);
     await s.reload(); await s.fill('#login-code', 'FX-T01').catch(() => {}); await s.click('#login-btn').catch(() => {});
     await s.waitForSelector('#scr-result.on #pwt-ended', { timeout: 15000 });
     check(/Your teacher ended the session/.test(await s.$eval('#scr-result', e => e.innerText)), 'reload after End → the summary with "Your teacher ended the session."');

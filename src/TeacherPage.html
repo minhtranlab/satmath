@@ -567,6 +567,7 @@
       var liveOf = {}; (live || []).forEach(function (l) { liveOf[l.student_code] = l; });
       var html = (members.length > 1 ? '<label class="t-lab">Student<select class="field" name="who">' + members.map(function (m) { return '<option value="' + esc(m.code) + '">' + esc(m.name) + (liveOf[m.code] ? ' · live' : '') + '</option>'; }).join('') + '</select></label>' : '') +
         '<label class="t-lab">Start level<select class="field" name="lv"><option value="E">Easy</option><option value="M" selected>Medium</option><option value="H">Hard</option></select></label>' +
+        '<label class="t-lab">Session length<select class="field" name="nmax" id="pwt-nmax"><option value="0" selected>Unlimited</option><option value="5">5 questions</option><option value="10">10 questions</option><option value="20">20 questions</option></select></label>' +   // #138
         '<p class="t-lab">Skills</p><div class="t-checks pwt-sk"><label class="pwt-all"><input type="checkbox" name="all" value="*"> <b>Random — all skills</b></label>' +
         doms.map(function (d) { return '<p class="muted pwt-dom">' + esc(d) + '</p>' + sk.filter(function (x) { return x.domain === d; }).map(function (x) { return '<label><input type="checkbox" name="sk" value="' + esc(x.skill) + '"> ' + esc(x.name) + '</label>'; }).join(''); }).join('') + '</div>';
       return dialog('Practice with teacher', html, [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'Start', value: 1, check: function (v) { var ok = (v.all || []).length || (v.sk || []).length; if (!ok) toast('Pick skills or Random — all skills.', 2200); return ok; } }]).then(function (x) {
@@ -574,7 +575,7 @@
         var who = x.vals.who || members[0].code, name = (members.filter(function (m) { return m.code === who; })[0] || members[0]).name;
         var skills = (x.vals.all || []).length ? ['*'] : x.vals.sk;
         toast('Starting…', 1500);
-        call('pwtStart', A.code, who, skills, x.vals.lv).then(function (r) { stale(/^(prof\||cv\|)/); pwtControlOpen(r.session_id, name); }).catch(function (e) { toast(X.errMsg(e), 3500); });
+        call('pwtStart', A.code, who, skills, x.vals.lv, Number(x.vals.nmax) || 0).then(function (r) { stale(/^(prof\||cv\|)/); pwtControlOpen(r.session_id, name); }).catch(function (e) { toast(X.errMsg(e), 3500); });
       });
     }).catch(function (e) { toast(X.errMsg(e), 3500); });
   }
@@ -665,10 +666,15 @@
   }
   function pwtPresentShow(sid, who, d, again, fromCur) {
     var ui = { refresh: function () { var G0 = X.goState && X.goState(), sq = G0 && G0.o && G0.o.present && G0.o.live && !G0.o.live.past ? G0.o.live.qid : '';
-      pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); }, { btn: '#gl-ref', at: '#gl-at' }, pwtHave(sid, 'present', sq)); },
+      pwtRead(sid, 'present', function (x) { pwtPresentShow(sid, who, x, true); pwtBus({ sid: sid, qid: x.ended || x.waiting ? '' : x.live.qid, st: x.ended ? 'ended' : x.live.ending ? 'ending' : 'open' }); }, { btn: '#gl-ref', at: '#gl-at' }, pwtHave(sid, 'present', sq)); },   // #138 Control follows
       at: function (q) { pwtPresentAt(sid, who, q, ui); },
       current: function () { var c = PWT.cur && PWT.cur.sid === sid ? PWT.cur.d : null; if (c) pwtPresentShow(sid, who, JSON.parse(JSON.stringify(c)), false, true); ui.refresh(); },
-      auto: function () { pwtAutoArm(sid, ui); } };
+      auto: function () { pwtAutoArm(sid, ui); },
+      end: function (done) {                                             // #138 End on Present (tapped twice): = Control's End
+        call('pwtEnd', A.code, sid).then(function (r) { pwtBus({ sid: sid, st: r.ending ? 'ending' : 'ended' }); if (done) done(r); ui.refresh(); })
+          .catch(function (e) { toast(X.errMsg(e), 3500); if (done) done(null); });
+      } };
+    PWT.presUI = { sid: sid, ui: ui };
     if (d.same) {                                                        // #126 the screen holds it: from memory (no question sent again)
       var G1 = X.goState && X.goState();
       if (G1 && G1.o && G1.o.present && G1.o.live && G1.o.live.session_id === sid && G1.o.live.qid === d.live.qid) { G1.o.live = d.live; if (PWT.cur && PWT.cur.sid === sid) PWT.cur.d.live = d.live; X.goRefresh(); pwtTimed('same'); pwtPre(sid, 'present', d.live.qid); return; }
@@ -733,6 +739,7 @@
     var L = d.live, me = PC; me.d = d; me.who = L.student;
     if (!d.ended && !d.waiting && L.qid) pwtPre(me.sid, 'control', L.qid); else PWT.pre = null;   // #126 the next one, quietly
     var b = $('#pc-ref'); if (b) { b.disabled = false; b.textContent = 'Refresh'; }
+    pwtBus({ sid: me.sid, qid: d.ended || d.waiting ? '' : L.qid, st: d.ended ? 'ended' : L.ending ? 'ending' : 'open' });   // #138
     var at = $('#pc-at'); at.classList.remove('gl-err'); at.textContent = pwtStamp(L);
     if (d.ended) {                                                       // ended (here or elsewhere): the normal result
       $('#pc-main').innerHTML = '<p>This session has ended.</p>';
@@ -741,7 +748,12 @@
     }
     var DNn = { E: 'Easy', M: 'Medium', H: 'Hard' }, q = (d.questions || [])[0], k = q ? (d.keys || {})[q.qid] : null;
     var h = '<section class="pc-card pc-who"><b>' + esc(L.student) + '</b><span>' + esc(L.scope) + ' · ' + (DNn[L.level] || L.level) + '</span><span class="muted">First try ' + L.right + '/' + L.answered + ' this session</span>' +
-      (L.next ? '<span class="pc-next">Next: <b>' + esc(L.next) + '</b></span>' : '') + '</section>';
+      (L.next ? '<span class="pc-next">Next: <b>' + esc(L.next) + '</b></span>' : '') +
+      (L.n_max ? '<span class="pc-kn" id="pc-kn">Question ' + esc(L.no || (d.waiting ? 0 : '')) + ' / ' + L.n_max + '</span>' : '') +   // #138 session length
+      ((L.marked || []).length ? '<span class="pc-marked" id="pc-marked">⚑ Marked: ' + L.marked.map(function (n) { return 'Q' + n; }).join(', ') + '</span>' : '') +
+      (L.next_perf && L.next_perf.ms ? '<span class="muted pc-perf" id="pc-perf">Next took ' + (L.next_perf.ms / 1000).toFixed(1) + ' s' + (L.next_perf.path === 'peek' ? ' (shown at once' + (L.next_perf.key_ms ? ', ready ' + (L.next_perf.key_ms / 1000).toFixed(1) + ' s' : '') + ')' : '') + ' · ' + esc(L.next_perf.at || '') + '</span>' : '') +
+      '</section>' +
+      (L.ending ? '<p class="pwt-ending" id="pc-ending">Ending — student is finishing the last question</p>' : '');
     if (d.waiting) h += '<section class="pc-card"><p class="muted">Waiting for the student to open the first question.</p></section>';
     else {
       var st = { working: 'working', right: 'right ✓', fixed: 'fixed ✓', locked: 'locked', wrong: 'wrong ✗', skipped: 'skipped — key problem' }[L.state] || '';
@@ -762,7 +774,7 @@
     h += '<section class="pc-card pc-up" id="pc-up">' + pcUpHtml(L) + '</section>';
     h += '<div class="pc-acts">' + '<button type="button" class="btn-outline" id="pc-asg">Assign next</button>' +
       (d.waiting ? '' : L.skipped ? '<span class="gl-skipd" id="pc-skipd">Skipped — key problem · the student moves on at the next Check</span>' : '<button type="button" class="btn-outline" id="pc-skip">Skip — key problem</button>') +
-      '<button type="button" class="btn-outline" id="pc-end">End</button>' +
+      (L.ending ? '<button type="button" class="btn-outline" id="pc-endnow" title="End without waiting for the student">End now</button>' : '<button type="button" class="btn-outline" id="pc-end">End</button>') +
       '<a class="btn-outline pc-pres" id="pc-present" href="' + PWT_PAGES + '#present=' + esc(L.token) + '" target="_blank" rel="noopener">Open Present</a></div>' +
       '<p class="muted pc-note">Open Present opens a new tab: sign in there with the teacher code.</p>';
     $('#pc-main').innerHTML = h; $('#pc-main').classList.toggle('pc-2col', !!(q && !d.waiting && !d.ended));   // #128 two columns when wide
@@ -821,10 +833,18 @@
           .catch(function (e) { toast(X.errMsg(e), 3000); sk.disabled = false; sk.textContent = 'Skip — key problem'; });
       });
     };
-    $('#pc-end').onclick = function () {
-      dialog('End this session?', '', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
+    var en = $('#pc-endnow'); if (en) en.onclick = function () {           // #138 ending: the student has not finished — end anyway
+      dialog('End now?', '<p>The question the student is on is not counted.</p>', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End now', value: 1 }]).then(function (x) {
+        if (!x.v) return;
+        call('pwtEnd', A.code, sid, true).then(function (r) { pwtBus({ sid: sid, st: 'ended' }); stale(/^(home|prof\||cv\|)/); pcEnded(me, sid, r); }).catch(function (e) { toast(X.errMsg(e), 3000); });
+      });
+    };
+    var eb = $('#pc-end'); if (eb) eb.onclick = function () {
+      dialog('End this session?', '<p>The student finishes the question on screen, then the session ends.</p>', [{ label: 'Cancel', value: 0, cls: 'btn-outline' }, { label: 'End', value: 1 }]).then(function (x) {
         if (!x.v) return;
         call('pwtEnd', A.code, sid).then(function (r) {
+          pwtBus({ sid: sid, st: r.ending ? 'ending' : 'ended' });           // #138 Present follows
+          if (r.ending) { toast('Ending — student is finishing the last question', 3000); if (PC === me) pcLoad(); return; }
           stale(/^(home|prof\||cv\|)/);
           if (r.submitted) { call('teacherResult', A.code, sid).then(function (res) { PC = null; X.renderResult(res); }).catch(function (e) { toast(X.errMsg(e)); pwtBack(); }); }
           else { toast('Ended · no answers', 2500); pwtBack(); }
@@ -832,6 +852,35 @@
       });
     };
   }
+  function pcEnded(me, sid, r) {
+    if (r && r.submitted) { call('teacherResult', A.code, sid).then(function (res) { PC = null; X.renderResult(res); }).catch(function (e) { toast(X.errMsg(e)); pwtBack(); }); }
+    else { toast('Ended · no answers', 2500); pwtBack(); }
+  }
+  /* #138 (Math Gym #239) Present ⇄ Control in step. The same browser: a BroadcastChannel message at once (End / ending / ended,
+     and a new question after a Refresh). Another device: every 5 s a cache-only call (pwtState) for the session's state —
+     open / ending / ended; a change → that screen refreshes itself. Nothing else polls. */
+  var PWT_BUS = null; try { PWT_BUS = new BroadcastChannel('sml_pwt'); PWT_BUS.onmessage = function (e) { pwtHeard(e.data || {}); }; } catch (e) {}
+  function pwtBus(m) { try { if (PWT_BUS) PWT_BUS.postMessage(m); } catch (e) {} }
+  function pwtScreen() {                                                 // the open teacher screen of a session: {sid, kind, st, qid, refresh}
+    if (PC && T.view === 'pwtc' && PC.d && PC.d.live) { var L = PC.d.live; return { sid: PC.sid, kind: 'control', st: PC.d.ended ? 'ended' : L.ending ? 'ending' : 'open', qid: L.qid || '', refresh: pcLoad }; }
+    var G = X.goState && X.goState(), P = PWT.presUI;
+    if (G && G.o && G.o.present && G.o.live && P && P.sid === G.o.live.session_id && $('#scr-test') && $('#scr-test').classList.contains('on')) {
+      var L2 = G.o.live; return { sid: P.sid, kind: 'present', st: L2.ending ? 'ending' : 'open', qid: L2.past ? '' : L2.qid || '', past: !!L2.past, refresh: function () { var b = $('#gl-ref'); if (b) { b.disabled = true; b.textContent = 'Refreshing…'; } P.ui.refresh(); } };
+    }
+    return null;
+  }
+  function pwtHeard(m) {
+    var S0 = pwtScreen(); if (!S0 || !m || m.sid !== S0.sid) return;
+    if (m.st && m.st !== S0.st && !(S0.past && m.st === 'open')) { S0.refresh(); return; }
+    if (m.qid && S0.qid && m.qid !== S0.qid && !S0.past) S0.refresh();   // the other screen saw a new question
+  }
+  var PWT_PING = false;
+  setInterval(function () {
+    if (document.hidden || PWT_PING) return;
+    var S0 = pwtScreen(); if (!S0 || S0.st === 'ended') return;
+    PWT_PING = true;
+    call('pwtState', A.code, S0.sid).then(function (r) { PWT_PING = false; if (r && r.st && r.st !== 'open') pwtHeard({ sid: S0.sid, st: r.st }); }).catch(function () { PWT_PING = false; });
+  }, 5000);
   function pcBindUp(plan) {
     $$('[data-upsk]').forEach(function (x) { x.onchange = function () { plan(+x.getAttribute('data-upsk'), { skill: x.value }); }; });
     $$('[data-uplv]').forEach(function (x) { x.onchange = function () { plan(+x.getAttribute('data-uplv'), { level: x.value }); }; });

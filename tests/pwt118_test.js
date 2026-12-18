@@ -44,7 +44,7 @@ console.log('[server]');
   const s4 = seqOf(() => G.call('deleteAssignment', [T, a.assignment_id, true]));
   X.LockService.getScriptLock = realLock; X.SpreadsheetApp.flush = realFlush;
   check(ok(s1) && ok(s2) && ok(s3) && ok(s4), 'edit student · close · cancel · delete assignment: lock … flush → release (' + [s1, s2, s3, s4].join(' | ') + ')');
-  G.fresh(); G.call('pwtEnd', [T, sid]);
+  G.fresh(); G.call('pwtEnd', [T, sid, true]);
 }
 
 // ink on the Present screen: painted pixels of the pen canvases
@@ -148,7 +148,7 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     await ct.click('#pc-ref'); await ct.waitForFunction(() => /Q2/.test(document.querySelector('#pc-stat').innerText), null, { timeout: 8000 });
     check(true, 'Control Refresh → Q2');
     // End on Control → the result there; Present says ended on its next Refresh
-    await ct.click('#pc-end'); await ct.waitForSelector('#modal-root.on'); await ct.click('#modal-root .btns .btn-blue');
+    await ct.click('#pc-end'); await ct.waitForSelector('#modal-root.on'); await ct.click('#modal-root .btns .btn-blue'); await H.endNowIfEnding(ct);
     await ct.waitForSelector('#scr-result.on', { timeout: 15000 });
     await pr.click('#gl-ref'); await pr.waitForSelector('#scr-result.on #pwt-qs', { timeout: 15000 });
     const pTxt = await pr.$eval('#scr-result', e => e.innerText);
@@ -166,7 +166,7 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     check(/Practicing now: Test Student/.test(await cp.$eval('.t-pwt-live', e => e.innerText)) && (await cp.$$('.t-pwt-live [data-pres]')).length === 1 && /Practice with teacher/.test(await cp.$eval('#t-pwt', e => e.textContent)), 'class screen: "Practicing now: <name>" + Present + Control (+ Practice with teacher to start one)');
     await shot(cp, 'pwt118_class_practising_now');
     await cp.click('.t-pwt-live [data-ctl]'); await cp.waitForSelector('#pc .pc-who'); check(/Test Student/.test(await cp.$eval('#pc-main', e => e.innerText)), 'class screen → Control of that student');
-    G().fresh(); G().call('pwtEnd', [T, sid2]);
+    G().fresh(); G().call('pwtEnd', [T, sid2, true]);
     check(errs === 0, 'no page errors');
     H.englishOnly(E);
   } catch (e) { console.error(e); check(false, 'exception: ' + e.message); }

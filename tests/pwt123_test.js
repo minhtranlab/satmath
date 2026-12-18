@@ -41,13 +41,16 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     G().fresh(); const pk2 = G().call('pwtPeek', [S2, sid2, q2]);
     const X = freeQid(sid2, [pk2.qid]); G().fresh(); G().call('pwtAssign', [T, sid2, { code: X }]);
     G().fresh(); const n2 = G().call('pwtNext', [S2, sid2, q2, pk2.qid]);
-    check(n2.ok && !n2.same && n2.questions && n2.questions[0].qid === X && n2.fk && n2.fk.qid === X, 'teacher Assign next after the prefetch → Next returns the TEACHER\'s question in full (+ its encoded key)');
+    check(n2.ok && n2.same === true && n2.fk && n2.fk.qid === pk2.qid, '#138: teacher Assign next after the prefetch, the page already shows the peek → the server HOLDS the shown question (never swapped)');
     // a stale page (another tab moved on) → told, the current question
     G().fresh(); const st = G().call('pwtNext', [S2, sid2, q1, pk.qid]);
-    check(st.stale === true && st.questions[0].qid === X, 'a stale page (on an old question) → "stale" + the open question (#117)');
+    check(st.stale === true && st.questions[0].qid === pk2.qid, 'a stale page (on an old question) → "stale" + the open question (#117)');
+    k = keyQ(pk2.qid); G().fresh(); G().call('pwtCheck', [S2, sid2, pk2.qid, k.key, 20]);
+    G().fresh(); const n2b = G().call('pwtNext', [S2, sid2, pk2.qid]);
+    check(n2b.questions && n2b.questions[0].qid === X, '… the teacher\'s question comes next');
     // the teacher ends → the server wins
     k = keyQ(X); G().fresh(); G().call('pwtCheck', [S2, sid2, X, k.key, 20]);
-    G().fresh(); const pk3 = G().call('pwtPeek', [S2, sid2, X]); G().fresh(); G().call('pwtEnd', [T, sid2]);
+    G().fresh(); const pk3 = G().call('pwtPeek', [S2, sid2, X]); G().fresh(); G().call('pwtEnd', [T, sid2, true]);
     G().fresh(); const n3 = G().call('pwtNext', [S2, sid2, X, pk3.qid]);
     check(n3.ended === true && !n3.fk, 'the teacher ended after the prefetch → Next says ended (no key)');
     G().fresh(); check(G().call('pwtPeek', [S2, sid2, X]).ok === false, 'peek after the end → nothing');
@@ -80,7 +83,7 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     const peeks0 = E.st.rpcLog.filter(r => r.fn === 'pwtPeek');
     check(peeks0.length === 1 && peeks0.every(r => !NOKEY.test(r.res)), 'one peek for the open question; its answer has no key');
     const nIdle = E.st.rpcLog.length; await sleep(4000);
-    check(E.st.rpcLog.length === nIdle, 'idle 4 s after the peek → 0 server calls (no polling)');
+    check(E.st.rpcLog.slice(nIdle).every(r => r.fn === 'pwtPlanV'), 'idle 4 s after the peek → no server calls but the #138 plan stamp (cache only)');
     await answerRight();
     // Next with a slow server (2.5 s): the question shows at once, Check waits for the key
     E.st.latency = 2500;
@@ -103,19 +106,18 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     check(ms < 300, 'Check on the prefetched question is instant (encoded key): "Not yet" in ' + ms + ' ms');
     await s.waitForFunction(() => SMLX.WQ.list.length === 0, null, { timeout: 10000 }); E.st.latency = 0;
     await answerRight(); await waitPre(Q);
-    // the teacher changes the next question after the prefetch → swap, with a note because the student had started
+    // #138: the teacher changes the next question after the prefetch, the student presses Next at once → the shown one is HELD
     const pre2 = await s.evaluate(() => SMLX.pre());
     const X2 = freeQid(sid, [pre2.qid]); G().fresh(); G().call('pwtAssign', [T, sid, { code: X2 }]);
     E.st.latency = 2000;
     await s.click('#btn-pwt-next'); await s.waitForFunction(pq => document.querySelector('#scr-test .q.on') && document.querySelector('#scr-test .q.on').getAttribute('data-qid') === pq, pre2.qid, { timeout: 3000 });
-    const pq2 = await s.evaluate(() => SMLX.pre()); void pq2;
-    if (pre2.q.type === 'spr') await s.fill('#scr-test .q.on .spr-in', '1'); else await s.click('#scr-test .q.on .ch-row[data-l="A"] .ch');   // the student starts
-    await s.waitForFunction(x => { const on = document.querySelector('#scr-test .q.on'); return on && on.getAttribute('data-qid') === x; }, X2, { timeout: 15000 });
-    const toastTxt = await s.$eval('#toast', e => e.classList.contains('on') ? e.textContent : '');
-    check(toastTxt === 'Your teacher chose a different question.', 'teacher change after the prefetch → swapped to the teacher\'s question + "Your teacher chose a different question." (the student had started)');
-    await shot(s, 'pwt123_teacher_changed_swap');
+    await s.waitForFunction(() => { const c = document.querySelector('#btn-check'); return c && !c.disabled && c.textContent === 'Check'; }, null, { timeout: 15000 });
     E.st.latency = 0;
-    check(cur() === X2 && await s.$eval('#btn-check', e => !e.disabled), 'the server\'s question is open, Check on');
+    check(cur() === pre2.qid && await s.$eval('#scr-test .q.on', e => e.getAttribute('data-qid')) === pre2.qid, '#138 teacher change after the peek, Next already pressed → the shown question stays (no swap); the server holds it');
+    await answerRight(); await s.click('#btn-pwt-next');
+    await s.waitForFunction(x => { const on = document.querySelector('#scr-test .q.on'); return on && on.getAttribute('data-qid') === x; }, X2, { timeout: 15000 });
+    await s.waitForFunction(() => { const c = document.querySelector('#btn-check'); return c && !c.disabled; }, null, { timeout: 15000 });
+    check(cur() === X2, '… then the teacher\'s question');
     await waitPre(X2);
     // the teacher skips (key problem) → the server wins: the page learns it at its next action
     G().fresh(); G().call('pwtSkip', [T, sid]);
@@ -130,7 +132,7 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     check(cur() === await onQ() && (!pre3 || pre3.qid === cur()), 'Next after the skip → the server\'s next question, the page agrees');
     // the teacher ends → the server wins at Next
     Q = await onQ(); await answerRight(); await waitPre(Q);
-    G().fresh(); G().call('pwtEnd', [T, sid]);
+    G().fresh(); G().call('pwtEnd', [T, sid, true]);
     await s.click('#btn-pwt-next');
     await s.waitForFunction(() => !document.querySelector('#scr-test.pwt'), null, { timeout: 15000 });
     check(!(await s.$('#scr-test.pwt')), 'the teacher ended after the prefetch → Next ends the session on the page (no question left open)');
