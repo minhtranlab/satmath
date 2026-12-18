@@ -762,7 +762,8 @@
       h += '<section class="pc-card pc-stat" id="pc-stat"><div class="pc-qline"><b>Q' + esc(L.no || '') + '</b> <span class="muted pc-code">' + esc(L.code || '') + '</span> ' + badge + '</div>' +
         '<div>Now: ' + (L.typing ? '<b>' + esc(L.typing) + '</b>' + (L.typing_s !== undefined ? ' <span class="muted">' + X.durStr(L.typing_s) + ' ago</span>' : '') : '<span class="muted">—</span>') + '</div>' +
         '<div>Tries: ' + (tries || '<span class="muted">none</span>') + (st ? ' · ' + st : '') + '</div>' +
-        (L.q_sec !== undefined ? '<div>On this question: ' + X.durStr(L.q_sec) + '</div>' : '') + '</section>';
+        (L.q_sec !== undefined ? '<div>On this question: ' + X.durStr(L.q_sec) + '</div>' : '') +
+        (L.helper ? '<div class="pc-hlp" id="pc-hlp"><span class="t-hlp">⚠ ' + esc(X.helperWords(L.helper.kinds)) + '</span></div>' : '') + '</section>';   // #139 helper tools (teacher only)
       if (k) h += '<section class="pc-card pc-key" id="pc-key"><div><span class="go-key">Correct answer: <b>' + esc(k.key.join(' or ')) + '</b></span>' +
         (k.rationale_html ? ' <button type="button" class="hz-link" id="pc-rat">' + (me.rat ? 'Hide CB explanation' : 'CB explanation') + '</button>' : '') + '</div>' +
         (k.rationale_html ? '<div class="pc-rat" id="pc-ratbox"' + (me.rat ? '' : ' hidden') + '>' + k.rationale_html + '</div>' : '') + '</section>';
@@ -1549,7 +1550,7 @@
       h += '<h2 class="t-h2">Questions in order</h2><table class="t-table pl-items" id="pl-items"><tr><th>#</th><th>Question</th><th>Area · slot</th><th>Sub-skill</th><th>Answer</th><th>Time</th></tr>' + r.items.map(function (x) {
         return '<tr data-q="' + esc(x.qid) + '" tabindex="0"><td class="muted">' + x.no + '</td><td>' + codeHtml(x.code) + '</td><td>' + esc(PL_SHORT[x.dom] || x.dom) + ' · <b>' + esc(x.slot) + '</b></td><td class="muted">' + esc(x.subskill_name) + '</td>' +
           '<td><span class="t-mini ' + (x.right ? 'right' : '') + '">' + (x.blank ? 'blank' : esc(x.answer)) + ' ' + (x.right ? '✓' : '✗') + '</span></td>' +
-          '<td title="' + esc(X.mmss(x.time_s) + plBandTip(r.bands, x)) + '"><b>' + X.mmss(x.time_s) + '</b> <span class="pl-band ' + esc(x.band) + '">' + esc(x.band) + '</span>' + (x.away_sec ? ' <span class="t-awayq' + (x.away_flag ? ' flag' : '') + '" title="Left the window on this question">' + (x.away_flag ? '⚠ ' : '') + 'left ' + X.durStr(x.away_sec) + '</span>' : '') + '</td></tr>';
+          '<td title="' + esc(X.mmss(x.time_s) + plBandTip(r.bands, x)) + '"><b>' + X.mmss(x.time_s) + '</b> <span class="pl-band ' + esc(x.band) + '">' + esc(x.band) + '</span>' + (x.away_sec ? ' <span class="t-awayq' + (x.away_flag ? ' flag' : '') + '" title="Left the window on this question">' + (x.away_flag ? '⚠ ' : '') + 'left ' + X.durStr(x.away_sec) + '</span>' : '') + (x.helper && x.helper !== 'away' ? ' <span class="t-hlp" title="Helper tools while this question was open: ' + esc(X.helperWords(x.helper)) + '">⚠ ' + esc(X.helperWords(x.helper)) + '</span>' : '') + '</td></tr>';   // #139
       }).join('') + '</table>';
       var b = r.bands || {};
       h += '<p class="t-line muted">Time bands (Settings): Easy fast ≤ ' + (b.E || [])[0] + ' s, normal ≤ ' + (b.E || [])[1] + ' s · Medium ≤ ' + (b.M || [])[0] + ' / ' + (b.M || [])[1] + ' s · Hard ≤ ' + (b.H || [])[0] + ' / ' + (b.H || [])[1] + ' s (Hard: time recorded only) · grid-in + ' + b.spr + ' s. A slow right answer counts half a step.</p>';

@@ -48,6 +48,7 @@ function resultCore_(s, rows, asTeacher, mp) {
     var ck = toMs_(r.checked_at) && toMs_(r.checked_at) >= (toMs_(r.submitted_at) || 0);          // #129 Checked ✓ (teacher's mark)
     if (r.asked && String(r.ask_status) === 'open' && !ck) o.a = 1;                                 // #129 "A": an open Ask
     if (asTeacher && ck) o.ck = 1;
+    if (asTeacher && Number(r.helper_n) > 0) o.hp = clean_(r.helper_kinds) || 'other';         // #139 ⚠ helper tools (teacher only)
     if (isYes_(r.marked)) o.m = 1;                                                // #138 ⚑ the student marked it (Practice with teacher)
     return o;
   };

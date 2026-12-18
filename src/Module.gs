@@ -85,13 +85,13 @@ function modRow_(r) {
   var d = String(r.difficulty || '').toUpperCase(), l = Math.max(1, Math.min(3, Number(r.level) || 2));
   var lv = { E: 0, M: 3, H: 6 }[d]; if (lv === undefined) return null;
   var sk = clean_(r.skill);
-  return { qid: String(r.qid), skill: sk, dom: sk.charAt(0), sub: clean_(r.subskill), type: String(r.type || 'mcq') === 'spr' ? 'spr' : 'mcq', lv: lv + l - 1, twin: String(r.twin_group || '') };
+  return { qid: String(r.qid), skill: sk, dom: sk.charAt(0), sub: clean_(r.subskill), type: String(r.type || 'mcq') === 'spr' ? 'spr' : 'mcq', lv: lv + l - 1, fam: famKeys_(r) };   // #139 the family keys
 }
 function modPool_(codeN, withCb) {
   var seen = modSeen_(codeN), cb = isYes_(getSettings_().mod_exclude_cb_pt) && !withCb ? modCbPt_() : {}, twins = {};
-  questionRows_().forEach(function (r) { var tw = String(r.twin_group || ''); if (tw && seen[String(r.qid)]) twins[tw] = 1; });
+  questionRows_().forEach(function (r) { if (seen[String(r.qid)]) famAdd_(twins, r); });
   return livePool_().map(function (r) {
-    if (seen[String(r.qid)] || cb[String(r.qid)] || (r.twin_group && twins[String(r.twin_group)])) return null;
+    if (seen[String(r.qid)] || cb[String(r.qid)] || famHas_(twins, r)) return null;
     var o = modRow_(r); return o && MOD_DOMS_.indexOf(o.dom) >= 0 ? o : null;
   }).filter(Boolean);
 }
@@ -140,7 +140,7 @@ function modBuild_(codeN, mod, seed) {
   var log = [], owed = [];                                          // grid-in ↔ MCQ swaps still owed to a later slot of the band
   var NAMEL = function (i) { return MOD_LV_[Math.max(0, Math.min(8, i))]; }, TY = { spr: 'grid-in', mcq: 'multiple choice' };
   var ok = function (r, sl, lo, hi, dom, type) {
-    if (st.used[r.qid] || (r.twin && st.twin[r.twin]) || r.type !== type || (dom && r.dom !== dom) || r.lv < lo || r.lv > hi) return false;
+    if (st.used[r.qid] || (r.fam || []).some(function (k) { return st.twin[k]; }) || r.type !== type || (dom && r.dom !== dom) || r.lv < lo || r.lv > hi) return false;
     if ((st.skill[r.skill] || 0) >= modCapOf_(P, r.skill)) return false;
     if (r.sub && ((st.sub[r.sub] || 0) >= P.sub_cap || st.subs[st.subs.length - 1] === r.sub)) return false;
     return true;
@@ -199,7 +199,7 @@ function modBuild_(codeN, mod, seed) {
     if (!why && r.lv !== sl.t) why = 'no ' + NAMEL(sl.t) + ' → ' + NAMEL(r.lv);
     if (!why && got.formMiss) why = 'question form repeats';
     if (plan && left[band] && left[band][plan] > 0) left[band][plan]--;
-    st.used[r.qid] = 1; if (r.twin) st.twin[r.twin] = 1; st.skill[r.skill] = (st.skill[r.skill] || 0) + 1; st.sub[r.sub] = (st.sub[r.sub] || 0) + 1;
+    st.used[r.qid] = 1; (r.fam || []).forEach(function (k) { st.twin[k] = 1; }); st.skill[r.skill] = (st.skill[r.skill] || 0) + 1; st.sub[r.sub] = (st.sub[r.sub] || 0) + 1;
     st.subs.push(r.sub); st.doms.push(r.dom); st.form[got.info.form] = (st.form[got.info.form] || 0) + 1; st.forms.push(got.info.form);
     if (got.info.fig) st.figs++; if (r.type === 'spr') st.grid[r.dom] = (st.grid[r.dom] || 0) + 1;
     st.picked.push({ slot: sl.no, band: band, r: r, info: got.info });

@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.28.0 (2026-12-18, from Math Gym: Practice with teacher — session length, End = finish the question, Next at once held + Perf_Log, Present ⇄ Control, board + ⚑ Mark)';
+var APP_VERSION = 'v0.29.0 (2026-12-18, from Math Gym: helper-tool signals (teacher ⚠), one place at a time, maths keypad on touch, no two of one family in a set)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -972,11 +972,25 @@ function fullEvents_(s, payload) {
   return stored.concat(client.slice(Math.max(0, saved - from)));
 }
 
+/* #139 (Math Gym #219) helper tools while a question is open — screenshot shortcut (shot), screenshot-style drag (drag), a
+   browser side panel (panel), leaving the window (away: the #48 leave log, merged — never counted twice). Teacher only. */
+var HELPER_KINDS_ = { shot: 1, drag: 1, panel: 1, away: 1 };
+function helperOf_(x) {
+  var k = (x.hlp_k || []).slice(), n = (x.hlp_n || 0) + (x.away_n || 0), s = (x.hlp_s || 0) + Math.round((x.away_ms || 0) / 1000);
+  if (x.away_n && k.indexOf('away') < 0) k.push('away');
+  return { n: n, k: k.join(','), s: Math.round(s) };
+}
+/** One try's helper part from the page: {n, k: 'shot,away', s} → clean numbers / known kinds only. */
+function helperTry_(hp) {
+  hp = hp || {}; var n = Math.max(0, Math.min(99, Math.round(Number(hp.n) || 0)));
+  var k = String(hp.k || '').split(',').filter(function (x, i, a) { return HELPER_KINDS_[x] && a.indexOf(x) === i; }).join(',');
+  return { n: n, k: n ? k : '', s: n ? Math.max(0, Math.min(3600, Math.round(Number(hp.s) || 0))) : 0 };
+}
 /** Per-question metrics from the events (Test Zone deriveMetrics_). Time while the page was away is not counted. */
 function deriveMetrics_(events, qids) {
   var m = {};
   qids.forEach(function (id) { m[id] = { visits: 0, time_ms: 0, first_visit_ms: null, order: null, answers: [], calc: false, ref: false, ever_marked: false,
-                                          iv: [], last_ans_t: null, away_n: 0, away_ms: 0, away_iv: [] }; });
+                                          iv: [], last_ans_t: null, away_n: 0, away_ms: 0, away_iv: [], hlp_n: 0, hlp_k: [], hlp_s: 0 }; });
   var openQ = null, openT = 0, visitIdx = {}, order = 0, calcOpen = false, lastT = 0, resumeQ = null;
   function close(t) {
     if (openQ && m[openQ]) {
@@ -1004,6 +1018,7 @@ function deriveMetrics_(events, qids) {
       case 'review_open': case 'part_end': resumeQ = null; close(t); break;
       case 'select': case 'change': if (m[q]) { m[q].answers.push(String(e.value)); m[q].last_ans_t = t; } break;
       case 'away': if (m[q]) { var d = Math.max(0, Number(e.value) || 0); m[q].away_n++; m[q].away_ms += d; m[q].away_iv.push([t - d, t]); } break;
+      case 'helper': if (m[q]) { var hv = String(e.value || '').split(':'), hk = HELPER_KINDS_[hv[0]] ? hv[0] : 'other'; m[q].hlp_n++; if (m[q].hlp_k.indexOf(hk) < 0) m[q].hlp_k.push(hk); m[q].hlp_s += Math.max(0, Math.min(3600, Number(hv[1]) || 0)); } break;   // #139
       case 'mark': if (m[q]) m[q].ever_marked = true; break;
       case 'calc_open': calcOpen = true; if (openQ && m[openQ]) m[openQ].calc = true; break;
       case 'calc_close': calcOpen = false; break;
@@ -1091,6 +1106,7 @@ function gradeSet_(s, state, events) {
       ever_marked: !!(x.ever_marked || (ps.mark && ps.mark[q.qid])), visits: x.visits,
       time_try1_sec: round_(timeSec, 1), time_total_sec: round_(totalSec, 1), time_answer_sec: fin ? round_(ansSec, 1) : 0, pace_ratio: round_(tp.ratio, 2), time_rule: pl ? '' : 2,
       away_n: x.away_n || '', away_sec: x.away_n ? round_(x.away_ms / 1000, 0) : '',
+      helper_n: helperOf_(x).n || '', helper_kinds: helperOf_(x).k, helper_sec: helperOf_(x).n ? helperOf_(x).s : '',   // #139 the #48 leaves count as "away" (merged)
       calc_used: !!x.calc, ref_used: !!x.ref, profile: rushProfile_({ profile: tp.profile, try1_correct: fin ? (corr ? 1 : 0) : '', try1_answer: fin, time_answer_sec: fin ? ansSec : 0, time_try1_sec: timeSec, difficulty: tg.difficulty }, q.type || 'mcq'),
       flags: flags.join(','), submitted_at: now,
       asked: ps.ask && q.qid in ps.ask ? 1 : '', ask_note: ps.ask && ps.ask[q.qid] ? txt_(ps.ask[q.qid]) : '',
@@ -1243,7 +1259,7 @@ function getFix(code, setId, one) {
 }
 
 /** One fix try: graded on the server at once. Answers only right / wrong + tries left — never the key. */
-function checkTry(code, setId, qid, answer, timeSec, tryNo) {
+function checkTry(code, setId, qid, answer, timeSec, tryNo, hp) {
   var lock = scriptLock_();
   lock.waitLock(20000);
   try {
@@ -1274,7 +1290,7 @@ function checkTry(code, setId, qid, answer, timeSec, tryNo) {
     var n = fx.n_tries + 1, corr = isCorrect_(q, a), now = nowIso_();
     var locked = !corr && (q.type || 'mcq') === 'mcq' && n >= mcqMax_();
     appendObjects_('Tries', [{ set_id: String(setId), student_code: normCode_(s.student_code), qid: q.qid, try_no: n, answer: txt_(a), correct: corr ? 1 : 0,
-                               time_sec: round_(Math.max(0, Math.min(Number(timeSec) || 0, 3600)), 1), at: now }]);
+                               time_sec: round_(Math.max(0, Math.min(Number(timeSec) || 0, 3600)), 1), at: now, helper_n: helperTry_(hp).n || '', helper_kinds: helperTry_(hp).k, helper_sec: helperTry_(hp).n ? helperTry_(hp).s : '' }]);   // #139
     var f = { n_tries: n, final_answer: txt_(a), time_total_sec: round_((Number(r.time_total_sec) || 0) + Math.max(0, Math.min(Number(timeSec) || 0, 3600)), 1) };
     if (corr) { f.best_correct = 1; f.fixed_at = now; }
     if (locked) f.locked = 1;
@@ -1447,4 +1463,19 @@ function teacherAnswer(code, setId, qid) {
   var q = setQuestions_(s).filter(function (x) { return x.qid === String(qid); })[0];
   if (!q) throw new Error('SESSION: Question not found.');
   return { ok: true, qid: q.qid, type: q.type || 'mcq', key: keyShow_(q) };
+}
+
+/* #139 (Math Gym #229) one place at a time: the page that opens the student's work holds it (browser id + tab id, script cache,
+   6 h). Another page asks on focus / visibility and with Check / Next and gets a cover with "Use here". Cache only — no Sheet. */
+function placeKey_(st) { return 'sml_place_' + normCode_(st.student_code); }
+function placeHere(code, place) {
+  cachedReads_(); var st = requireStudent_(code); place = String(place || '').slice(0, 40); if (!place) return { ok: false };
+  try { CacheService.getScriptCache().put(placeKey_(st), place, 21600); } catch (e) {}
+  return { ok: true };
+}
+function placeCheck(code, place) {
+  cachedReads_(); var st = requireStudent_(code); place = String(place || '').slice(0, 40);
+  var c = CacheService.getScriptCache(), v = null; try { v = c.get(placeKey_(st)); } catch (e) {}
+  if (!v) { try { c.put(placeKey_(st), place, 21600); } catch (e) {} return { ok: true, elsewhere: false }; }   // nobody holds it: this page takes it
+  return { ok: true, elsewhere: !!place && v !== place };
 }

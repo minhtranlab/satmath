@@ -108,14 +108,14 @@ function bookByLevel_(codeN, no, n, seed) {
     var b = basic[sb]; lvlOf[sb] = b ? Object.keys(b).sort(function (x, y) { return b[y] - b[x] || DIFF_ORDER_[x] - DIFF_ORDER_[y]; })[0] : 'E';
   });
   var used = {}, twins = {}, out = [], per = {};
-  var cand = function (sb) { return pool.filter(function (r) { var q = String(r.qid); return clean_(r.subskill) === sb && !seen[q] && !used[q] && !(r.twin_group && twins[String(r.twin_group)]) && profServes_(clean_(r.skill), r.difficulty); }); };
+  var cand = function (sb) { return pool.filter(function (r) { var q = String(r.qid); return inSub_(r, sb) && !seen[q] && !used[q] && !famHas_(twins, r) && profServes_(clean_(r.skill), r.difficulty); }); };
   var takeOne = function (sb) {
     var k = per[sb] || 0, L = lvlOf[sb], want = k % 3 === 2 ? up_(L) : L;
     var order = [want, L, up_(want), down_(L), 'M', 'E', 'H'].filter(function (d, i, a) { return a.indexOf(d) === i; });   // the level (or one up), then the nearest
     var cs = cand(sb);
     for (var i = 0; i < order.length; i++) {
       var hit = cs.filter(function (r) { return String(r.difficulty).toUpperCase() === order[i]; }).sort(function (a, b) { return rnd[String(a.qid)] - rnd[String(b.qid)]; })[0];
-      if (hit) { used[String(hit.qid)] = 1; if (hit.twin_group) twins[String(hit.twin_group)] = 1; per[sb] = k + 1; out.push({ r: hit, sub: subs.indexOf(sb) }); return true; }
+      if (hit) { used[String(hit.qid)] = 1; famAdd_(twins, hit); per[sb] = k + 1; out.push({ r: hit, sub: subs.indexOf(sb) }); return true; }
     }
     return false;
   };

@@ -187,7 +187,7 @@ function goalPick_(codeN, n, v, seed) {
     var tps = topics.map(function (c) {
       var sub = /\.\d+$/.test(c), sk = sub ? (SKILLS_.filter(function (x) { return x.subskill === c; })[0] || {}).skill : c;
       return { code: c, sub: sub, skill: sk };
-    }).filter(function (t) { return t.skill && (bySkill[t.skill] || []).some(function (r) { return !t.sub || clean_(r.subskill) === t.code; }); });
+    }).filter(function (t) { return t.skill && (bySkill[t.skill] || []).some(function (r) { return !t.sub || inSub_(r, t.code); }); });
     tps = shuffle_(tps, sd);                                         // which topic gets the extra items when n does not divide
     for (var i = 0; i < n && tps.length; i++) plan.push(tps[i % tps.length]);
   } else {
@@ -209,8 +209,7 @@ function goalPick_(codeN, n, v, seed) {
   var take = function (t, pi) {
     var j = cnt[t.code] || 0, target = goalTarget_(levelOf(t.skill), j), prof = skillProfile_(t.skill);
     var c0 = (bySkill[t.skill] || []).filter(function (r) {
-      var tw = String(r.twin_group || '');
-      return (!t.sub || clean_(r.subskill) === t.code) && !used[String(r.qid)] && !(tw && twins[tw]);
+      return (!t.sub || inSub_(r, t.code)) && !used[String(r.qid)] && !famHas_(twins, r);   // #139 one per family · subskill2
     });
     if (!c0.length) return false;
     var cands = c0.filter(function (r) { return !!prof.allowed[String(r.difficulty).toUpperCase()]; });
@@ -222,7 +221,7 @@ function goalPick_(codeN, n, v, seed) {
     };
     cands.sort(function (a, b) { var x = key(a), y = key(b); for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
     var r0 = cands[0];
-    used[String(r0.qid)] = 1; if (r0.twin_group) twins[String(r0.twin_group)] = 1;
+    used[String(r0.qid)] = 1; famAdd_(twins, r0);
     cnt[t.code] = j + 1; picked.push({ r: r0, slot: LADDER_[target], i: picked.length });
     return true;
   };

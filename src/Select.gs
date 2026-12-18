@@ -157,8 +157,11 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
   var st = levelState_(codeN, skill, tries, S), prof = skillProfile_(skill);
   var slots = template_(prof.max_set ? 'M' : st.level, n);         // rare skills (max_set): a mix of all difficulties
   var all = livePool_().filter(function (r) { return clean_(r.skill) === skill && profServes_(skill, r.difficulty); }); // Skill_Profile
-  if (only && only.sub) all = all.filter(function (r) { return clean_(r.subskill) === only.sub; });                     // #68 one sub-skill
-  if (only && only.exclude) all = all.filter(function (r) { return only.exclude.indexOf(String(r.qid)) < 0; });
+  if (only && only.sub) all = all.filter(function (r) { return inSub_(r, only.sub); });                     // #68 one sub-skill (#139 + subskill2)
+  if (only && only.exclude) {                                        // #139 the excluded items' families too
+    var exF = {}; questionRows_().forEach(function (r) { if (only.exclude.indexOf(String(r.qid)) >= 0) famAdd_(exF, r); });
+    all = all.filter(function (r) { return only.exclude.indexOf(String(r.qid)) < 0 && !famHas_(exF, r); });
+  }
   var pool = all.filter(function (r) { var h = hist[String(r.qid)]; return !h || now - h.last_ms >= S.block_days * 86400000; });
   if (pool.length < n) pool = all;                                  // block dropped only if the pool is too small
   // Skill_Profile: level E in a skill with no Easy → Medium level 1 only; level H with no Hard → Medium level 2–3 + Hard only
@@ -220,7 +223,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
   function best(cands, prefs, sub, want, strict) {
     var ok = cands.filter(function (r) {
       if (used[String(r.qid)]) return false;
-      var tw = String(r.twin_group || ''); if (tw && twins[tw]) return false;
+      if (famHas_(twins, r)) return false;                                // #139 one per family
       return !strict || prefs.some(function (p) { return cls(r, p, sub); });
     });
     if (!ok.length) return null;
@@ -235,7 +238,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
   }
   /** pick(pool, sub, slot, map, prefer) with fallbacks: neighbour difficulty → any sub-skill → any item of k. */
   function pick(sub, slotDiff, prefs) {
-    var want = wantFor(slotDiff), inSub = pool.filter(function (r) { return clean_(r.subskill) === sub; });
+    var want = wantFor(slotDiff), inSub = pool.filter(function (r) { return inSub_(r, sub); });   // #139 subskill2 counts too
     var r = best(inSub.filter(function (x) { return inDiff(x, want); }), prefs, sub, want, true);
     if (r) return r;
     var nb = NEIGHBOUR_[slotDiff] || [];
@@ -248,7 +251,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
   function take(r, i, reason) {
     if (!r) return false;
     chosen[i] = r; used[String(r.qid)] = 1; why[i] = reason;
-    if (r.twin_group) twins[String(r.twin_group)] = 1;
+    famAdd_(twins, r);
     var sb = clean_(r.subskill); perSub[sb] = (perSub[sb] || 0) + 1;
     return true;
   }
@@ -265,7 +268,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
       for (var i = 0; i < slots.length; i++) if (free(i) && DIFF_ORDER_[slots[i]] <= lvlRank && (si < 0 || DIFF_ORDER_[slots[i]] < DIFF_ORDER_[slots[si]])) si = i;
       if (si < 0) break;
       var want = wantFor(slots[si]);
-      var inSub = pool.filter(function (r) { return clean_(r.subskill) === sub; });
+      var inSub = pool.filter(function (r) { return inSub_(r, sub); });
       var r = best(inSub.filter(function (x) { return inDiff(x, want); }), ['twin', 'unseen', 'wrong_old'], sub, want, true);
       var nb = NEIGHBOUR_[slots[si]] || [];
       for (var k = 0; k < nb.length && !r; k++) { var w2 = wantFor(nb[k]); r = best(inSub.filter(function (x) { return inDiff(x, w2); }), ['twin', 'unseen', 'wrong_old'], sub, w2, true); }
@@ -278,7 +281,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
     for (var o = 0; o < order.length && pi < 0; o++) for (var j = 0; j < slots.length; j++) if (free(j) && slots[j] === order[o]) { pi = j; break; }
     if (pi < 0) break;
     var probeSub = untried.shift(), want2 = wantFor(slots[pi]);
-    var inProbe = pool.filter(function (x) { return clean_(x.subskill) === probeSub; });
+    var inProbe = pool.filter(function (x) { return inSub_(x, probeSub); });
     var pr = best(inProbe.filter(function (x) { return inDiff(x, want2); }), ['unseen'], probeSub, want2, true);
     var nbp = NEIGHBOUR_[slots[pi]] || [];
     for (var z = 0; z < nbp.length && !pr; z++) { var w3 = wantFor(nbp[z]); pr = best(inProbe.filter(function (x) { return inDiff(x, w3); }), ['unseen'], probeSub, w3, true); }
@@ -294,7 +297,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
     var got = null;
     for (var c = 0; c < cand.length && !got; c++) {
       var wf = wantFor(slots[f]);
-      got = best(pool.filter(function (x) { return clean_(x.subskill) === cand[c] && inDiff(x, wf); }), ['unseen', 'seen_right'], cand[c], wf, true);
+      got = best(pool.filter(function (x) { return inSub_(x, cand[c]) && inDiff(x, wf); }), ['unseen', 'seen_right'], cand[c], wf, true);
     }
     if (!got) got = pick(cand[0] || '', slots[f], ['unseen', 'seen_right']);
     take(got, f, 'fill');
@@ -312,7 +315,7 @@ function pickForPractice_(codeN, skill, n, setSeed, only) {
 /** #68 D: practice of ONE sub-skill = the same picker (rules, level, slots) on that sub-skill's live items; fewer than n →
  *  all of them, then the rest picked from the same skill. sub_n = how many are of the sub-skill. */
 function pickForSub_(codeN, skill, sub, n, setSeed) {
-  var have = livePool_().filter(function (r) { return clean_(r.skill) === skill && clean_(r.subskill) === sub && profServes_(skill, r.difficulty); }).length;
+  var have = livePool_().filter(function (r) { return clean_(r.skill) === skill && inSub_(r, sub) && profServes_(skill, r.difficulty); }).length;
   var a = have ? pickForPractice_(codeN, skill, Math.min(n, have), setSeed, { sub: sub }) : { qids: [], slots: '', level: '' };
   if (a.qids.length >= n) { a.sub_n = a.qids.length; return a; }
   var b = pickForPractice_(codeN, skill, n - a.qids.length, setSeed + '+', { exclude: a.qids });
@@ -369,9 +372,9 @@ function pickMixed_(codeN, n, setSeed) {
     var lvl = blank ? 'M' : levelOf(k), want = !count[k] ? lvl : (TEMPLATE_5_[lvl] || TEMPLATE_5_.M)[3];
     var ps = profSlot_(k, want), wd = ps ? ps.diff : want, wl = ps ? ps.levels : [];
     var cands = (bySkill[k] || []).filter(function (r) {
-      var id = String(r.qid), tw = String(r.twin_group || ''), h = hist[id], d = String(r.difficulty).toUpperCase();
+      var id = String(r.qid), h = hist[id], d = String(r.difficulty).toUpperCase();
       if (!profServes_(k, d) || (d === 'H' && !skillProfile_(k).allowed.H && !(ps && ps.alsoH))) return false;
-      return !used[id] && !(tw && twins[tw]) && (!h || now - h.last_ms >= S.block_days * 86400000);
+      return !used[id] && !famHas_(twins, r) && (!h || now - h.last_ms >= S.block_days * 86400000);   // #139 one per family
     });
     var rnd = {}; shuffle_(cands.slice(), seed + pi).forEach(function (r, i) { rnd[String(r.qid)] = i; });
     var score = function (r) {
@@ -381,7 +384,7 @@ function pickMixed_(codeN, n, setSeed) {
     };
     cands.sort(function (a, b) { var x = score(a), y = score(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3]; });
     var r0 = cands[0]; if (!r0) return;
-    used[String(r0.qid)] = 1; if (r0.twin_group) twins[String(r0.twin_group)] = 1;
+    used[String(r0.qid)] = 1; famAdd_(twins, r0);
     count[k] = (count[k] || 0) + 1; picked.push(r0); slots.push(want);
   });
   // easier → harder, like every set
@@ -470,7 +473,9 @@ function startReviewCore_(code) {
     items = items.filter(function (q) { return known[q]; });
     if (!items.length) throw new Error('FORM: Nothing to review right now.');
     var setId = newSetId_(codeN);
-    var a = shuffle_(items, seedOf_(setId)).slice(0, REVIEW_SET_SIZE);
+    var rowOf = {}; questionRows_().forEach(function (r) { rowOf[String(r.qid)] = r; });
+    var fams = {}, a = [];                                           // #139 one per family (twins, A / B of one item)
+    shuffle_(items, seedOf_(setId)).forEach(function (q) { if (a.length >= REVIEW_SET_SIZE || famHas_(fams, rowOf[q])) return; famAdd_(fams, rowOf[q]); a.push(q); });
     var served = a.map(function (q) { return reviewServe_(q); });
     appendObjects_('Sets', [{ set_id: setId, student_code: codeN, kind: 'review', skill: '', n: served.length, qids: served.join(','),
                               slots: a.join(','), created_at: nowIso_(), status: 'in_progress', events_saved: 0, last_saved_at: nowIso_() }]);
@@ -495,7 +500,7 @@ function homeData0_(code) {
   };
   var count = {};
   pool.forEach(function (r) {
-    [clean_(r.skill), 's:' + clean_(r.subskill)].forEach(function (k) { var c = count[k] = count[k] || { live: 0, fresh: 0 }; c.live++; if (!hist[String(r.qid)]) c.fresh++; });
+    [clean_(r.skill), 's:' + clean_(r.subskill)].concat(clean_(r.subskill2) && clean_(r.subskill2) !== clean_(r.subskill) ? ['s:' + clean_(r.subskill2)] : []).forEach(function (k) { var c = count[k] = count[k] || { live: 0, fresh: 0 }; c.live++; if (!hist[String(r.qid)]) c.fresh++; });
   });
   var domains = [], dIdx = {};
   SKILLS_.forEach(function (r) {

@@ -80,10 +80,10 @@ function pwtPick_(t, s, opts) {
   opts = opts || {};
   var codeN = normCode_(t.student_code), used = {}, twins = {}, perSkill = {};
   var lib = {}; livePool_().forEach(function (r) { lib[String(r.qid)] = r; });
-  var take = function (q) { used[q] = 1; var r = lib[q]; if (r) { if (r.twin_group) twins[String(r.twin_group)] = 1; perSkill[clean_(r.skill)] = (perSkill[clean_(r.skill)] || 0) + 1; } };
+  var take = function (q) { used[q] = 1; var r = lib[q] || (questionRows_().filter(function (x) { return String(x.qid) === q; })[0]); if (r) { famAdd_(twins, r); perSkill[clean_(r.skill)] = (perSkill[clean_(r.skill)] || 0) + 1; } };
   setQids_(s).forEach(take); Object.keys(opts.exclude || {}).forEach(take);
   var sk = opts.skill ? [opts.skill] : pwtSkills_(t), all = sk[0] === '*';
-  var pool = livePool_().filter(function (r) { return (all || sk.indexOf(clean_(r.skill)) >= 0) && profServes_(clean_(r.skill), r.difficulty) && !used[String(r.qid)] && !(r.twin_group && twins[String(r.twin_group)]); });
+  var pool = livePool_().filter(function (r) { return (all || sk.indexOf(clean_(r.skill)) >= 0) && profServes_(clean_(r.skill), r.difficulty) && !used[String(r.qid)] && !famHas_(twins, r); });   // #139 one per family
   if (!pool.length) return null;
   var hist = historyOf_(codeN), now = Date.now(), S = getSettings_(), seed = seedOf_(String(s.set_id) + '|' + setQids_(s).length + '|' + Object.keys(opts.exclude || {}).join(','));
   var rnd = {}; shuffle_(pool.slice(), seed).forEach(function (r, i) { rnd[String(r.qid)] = i; });
@@ -228,16 +228,16 @@ function pwtOpen(code, sid) {
 }
 
 /** Student: one try of the open question (try 1 = the first try of Practice; later tries = Fix). Right / wrong only. */
-function pwtCheck(code, sid, qid, answer, timeSec, tryNo) {
+function pwtCheck(code, sid, qid, answer, timeSec, tryNo, hp) {
   var T0 = Date.now(); _lockWait = 0;
-  var r = pwtCheck0_(code, sid, qid, answer, timeSec, tryNo);
+  var r = pwtCheck0_(code, sid, qid, answer, timeSec, tryNo, helperTry_(hp));
   try {                                                             // #138 the last question (End pressed / the N-th): Next = the summary
     if (r && r.ok && !r.ended && !r.stale) { var t = pwtFind_(sid), s = findSet_(sid); if (t && s && String(t.status) === 'live') { r.last = pwtLast_(t, s); r.ending = pwtEnding_(t); } }
   } catch (e) {}
   perfLog_({ role: 'server', fn: 'pwtCheck', ms: Date.now() - T0, lock_ms: _lockWait, path: r && r.dup ? 'dup' : r && r.first ? 'try 1' : 'try', session: sid });
   return r;
 }
-function pwtCheck0_(code, sid, qid, answer, timeSec, tryNo) {
+function pwtCheck0_(code, sid, qid, answer, timeSec, tryNo, H) {
   var lock = scriptLock_(); lock.waitLock(20000);
   try {
     perfFlushIf_();
@@ -279,8 +279,9 @@ function pwtCheck0_(code, sid, qid, answer, timeSec, tryNo) {
         n_changes: 0, change_pattern: 'none', eliminated: '', ever_marked: false, visits: 1, time_try1_sec: round_(secs, 1), time_total_sec: round_(secs, 1),
         time_answer_sec: round_(secs, 1), pace_ratio: round_(tp.ratio, 2), away_n: '', away_sec: '', calc_used: false, ref_used: false,
         profile: rushProfile_({ profile: tp.profile, try1_correct: corr ? 1 : 0, try1_answer: a, time_answer_sec: secs, difficulty: tg.difficulty }, q.type || 'mcq'),
-        flags: flags.join(','), submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '' }]);
-      appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: 1, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
+        flags: flags.join(','), submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '',
+        helper_n: H.n || '', helper_kinds: H.k, helper_sec: H.n ? H.s : '' }]);   // #139
+      appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: 1, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now, helper_n: H.n || '', helper_kinds: H.k, helper_sec: H.n ? H.s : '' }]);
       var lvc = pwtLevelStep_(t, s);   // #123 level changed → the page peeks again
       var rows1 = responsesOf_(sid);
       return { ok: true, qid: qid, correct: corr, first: true, level_changed: !!lvc, status: corr ? 'right' : 'open', n_tries: 1, can_next: corr,
@@ -291,8 +292,10 @@ function pwtCheck0_(code, sid, qid, answer, timeSec, tryNo) {
     if (fx.status === 'right' || fx.status === 'fixed') return { ok: true, qid: qid, correct: true, status: fx.status, n_tries: fx.n_tries, tries_left: null, tried: fx.tried };
     if (mcq && fx.tried.indexOf(a) >= 0) return { ok: false, msg: 'You already tried ' + a + '.' };
     var n = fx.n_tries + 1, locked = false;                         // #112 MCQ: keep trying (no lock)
-    appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: n, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
+    appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: n, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now, helper_n: H.n || '', helper_kinds: H.k, helper_sec: H.n ? H.s : '' }]);
     var f = { n_tries: n, final_answer: txt_(a), time_total_sec: round_((Number(r.time_total_sec) || 0) + secs, 1) };
+    if (H.n) { var k0 = clean_(r.helper_kinds).split(',').filter(String); H.k.split(',').forEach(function (x) { if (x && k0.indexOf(x) < 0) k0.push(x); });   // #139 the question's total
+      f.helper_n = (Number(r.helper_n) || 0) + H.n; f.helper_kinds = k0.join(','); f.helper_sec = (Number(r.helper_sec) || 0) + H.s; }
     if (corr) { f.best_correct = 1; f.fixed_at = now; } if (locked) f.locked = 1;
     updateRow_('Responses', r._row, f);
     var rows = responsesOf_(sid), tried = fx.tried.slice(); if (!corr && mcq) tried.push(a);
@@ -434,6 +437,12 @@ function pwtLive(code, sid, mode, have) {
     var qs0 = s ? setQids_(s) : [];                                    // #138 the student's ⚑ marks (Q numbers) + the last Next's time
     info.marked = rows.filter(function (r) { return isYes_(r.marked); }).map(function (r) { return qs0.indexOf(String(r.qid)) + 1; }).filter(Boolean).sort(function (a, b) { return a - b; });
     info.next_perf = pwtNextPerf_(sid);
+  }
+  if (!present && qid) {                                                 // #139 ⚠ helper tools on the open question (teacher only)
+    var hr = rows.filter(function (x) { return String(x.qid) === qid; })[0], hk = hr && Number(hr.helper_n) > 0 ? clean_(hr.helper_kinds).split(',').filter(String) : [];
+    var hn = hr ? Number(hr.helper_n) || 0 : 0, lp = pwtHelperGet_(sid);
+    if (lp && lp.qid === qid) { hn = Math.max(hn, lp.n); lp.k.forEach(function (x) { if (hk.indexOf(x) < 0) hk.push(x); }); }
+    info.helper = hn ? { n: hn, kinds: hk.join(',') } : null;
   }
   info.n_max = pwtNMax_(t); info.ending = pwtEnding_(t);              // #138 session length · End = finish the question in progress
   if (String(t.status) !== 'live') return { ok: true, live: info, ended: true };
@@ -695,4 +704,15 @@ function pwtMarkQ(code, sid, qid, on) {
     updateRow_('Responses', r._row, { marked: on ? 'Yes' : '' });
     return { ok: true, qid: qid, marked: !!on, no: setQids_(x.s).indexOf(qid) + 1 };
   } finally { lock.releaseLock(); }
+}
+
+/* #139 (Math Gym #219) a helper signal on the open question, from the student's page (cache only, no Sheet): Control shows ⚠ at
+   its next Refresh even before the try. The counts that stay come with the try (Tries / Responses helper_n / kinds / sec). */
+function pwtHelperGet_(sid) { try { var v = CacheService.getScriptCache().get('pwt_hp_' + String(sid)); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function pwtHelperPing(code, sid, qid, kind) {
+  requireStudent_(code); kind = HELPER_KINDS_[String(kind)] ? String(kind) : ''; if (!kind) return { ok: false };
+  var v = pwtHelperGet_(sid); if (!v || v.qid !== String(qid)) v = { qid: String(qid), n: 0, k: [] };
+  v.n++; if (v.k.indexOf(kind) < 0) v.k.push(kind);
+  try { CacheService.getScriptCache().put('pwt_hp_' + String(sid), JSON.stringify(v), 21600); } catch (e) {}
+  return { ok: true };
 }

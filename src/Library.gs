@@ -324,3 +324,16 @@ function rewriteTable_(name, keep, newObjs) {
   var newLast = 1 + all.length;
   if (oldLast > newLast) sh.getRange(newLast + 1, 1, oldLast - newLast, headers.length).clearContent();
 }
+
+/* #139 (Math Gym #215 / #213, Brain decision) "no two of one family in a set": a family = the existing twin_group + all
+   versions (A / B) of one item (version_of). Every picker keeps a map of the families already in the set / session. */
+function famKeys_(r) {
+  if (!r) return [];
+  var k = ['v:' + (clean_(r.version_of) || String(r.qid))];
+  if (clean_(r.twin_group)) k.push('t:' + clean_(r.twin_group));
+  return k;
+}
+function famHas_(fams, r) { return famKeys_(r).some(function (k) { return !!fams[k]; }); }
+function famAdd_(fams, r) { famKeys_(r).forEach(function (k) { fams[k] = 1; }); }
+/** #139 (Math Gym #213) an item with subskill2 also counts in that sub-skill's pool (it is still served once). */
+function inSub_(r, sub) { return clean_(r.subskill) === sub || (!!clean_(r.subskill2) && clean_(r.subskill2) === sub); }

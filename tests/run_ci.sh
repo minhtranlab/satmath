@@ -68,5 +68,7 @@ run node build137_test.js      # #137 (MSB #97) ?build=1, ?update=1 / ?flush=1 n
 run node cards137_test.js      # #137 teacher-home cards, hidden test students in every list, Rushed rule on read, whole-answer cache
 run node cards137_e2e_test.js  # #137 browser: cards laptop + iPad, Show test students (home + Assign), student ↻ Home / My skills
 run node pwt138_test.js        # #138 Practice with teacher (Math Gym): session length k / N, End = finish the open question, shown peek held + plan stamp, Perf_Log, Present ⇄ Control, board + ⚑ Mark
+run node t139_family_test.js   # #139 no two of one family (twin_group + A/B) in 1 000+ simulated sets of every picker; subskill2 counts in that pool once
+run node t139_e2e_test.js      # #139 helper tools (note once, counts, ⚠ teacher only), one place at a time (Use here), maths keypad on touch only
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

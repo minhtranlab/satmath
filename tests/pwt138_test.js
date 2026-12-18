@@ -221,5 +221,5 @@ const NOKEY = /"(key|keys|accepted|key_data|rationale|rationale_html|explanation
     check(E.st.rpcLog.filter(r => r.fn === 'pwtState').length >= 1 && E.st.rpcLog.filter(r => r.fn === 'pwtState').every(r => !/qid|answer|name/.test(r.res)), 'the ping answer is tiny: state + stamp only');
     check(errs === 0, 'no page errors (' + errs + ')');
   } catch (e) { check(false, 'exception: ' + (e && e.stack || e)); }
-  finally { H.summary(); await E.close(); }
+  finally { await E.close(); process.exit(H.summary() ? 1 : 0); }
 })();

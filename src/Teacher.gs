@@ -245,7 +245,7 @@ function classView0_(code, target, scope, fresh) {
       pace: Number(r.pace_ratio) || null, profile: p, badge: qBadge_(p), flags: String(r.flags || ''),
       asked: !!(ar || r.asked), ask_by: clean_((ar || r).resolved_by), ask_note: clean_((ar || r).ask_note), ask_set: String((ar || r).set_id),
       ask_status: String((ar || r).ask_status || ''), ask_date: (ar || r).asked ? dateStr_((ar || r).ask_at || (ar || r).submitted_at) : '',
-      mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note), checked: chk[k] || '', marked: isYes_(r.marked) });   // #138 ⚑
+      mistake_type: clean_(r.mistake_type), mistake_note: clean_(r.mistake_note), checked: chk[k] || '', marked: isYes_(r.marked), helper: Number(r.helper_n) > 0 ? clean_(r.helper_kinds) || 'other' : '' });   // #139 ⚠ teacher only   // #138 ⚑
     o.date_ms = Math.max(o.date_ms || 0, toMs_(r.submitted_at) || 0, ar ? toMs_(ar.ask_at || ar.submitted_at) || 0 : 0);
   });
   var rows = priorityOrder_(Object.keys(byQ).map(function (k) { return byQ[k]; }), T.members.length === 1);
@@ -563,7 +563,7 @@ function pickAssignment(code, spec) {
     var diffs = String(t.diffs || '').split(/[,\s]+/).map(function (d) { return d.toUpperCase(); }).filter(function (d) { return /^[EMH]$/.test(d); });
     if (!diffs.length) throw new Error('FORM: Tick Easy, Medium or Hard for ' + tc + '.');
     var isSub = /\.\d+$/.test(tc), skill = isSub ? (SKILLS_.filter(function (x) { return x.subskill === tc; })[0] || {}).skill : tc;
-    var inTopic = pool.filter(function (r) { return isSub ? clean_(r.subskill) === tc : clean_(r.skill) === tc; });
+    var inTopic = pool.filter(function (r) { return isSub ? inSub_(r, tc) : clean_(r.skill) === tc; });
     // Teacher's ticks = real difficulties: NO Hard stand-ins here (bug #28: Q.G with E+M ticked got Hard items).
     // Skill_Profile: a difficulty the skill does not have on the SAT counts as 0 items (Circles: no Easy) → neighbour fill + note
     var prof = skillProfile_(skill);
@@ -583,9 +583,9 @@ function pickAssignment(code, spec) {
       [true, false].forEach(function (firstPass) {
         q.forEach(function (r) {
           if (take.length >= k) return;
-          var id = String(r.qid), tw = String(r.twin_group || ''), sb = clean_(r.subskill);
-          if (used[id] || (tw && twins[tw]) || (firstPass && subsUsed[sb])) return;
-          used[id] = 1; if (tw) twins[tw] = 1; subsUsed[sb] = 1; take.push(r);
+          var id = String(r.qid), sb = clean_(r.subskill);
+          if (used[id] || famHas_(twins, r) || (firstPass && subsUsed[sb])) return;   // #139 one per family
+          used[id] = 1; famAdd_(twins, r); subsUsed[sb] = 1; take.push(r);
         });
       });
       take.forEach(function (r) { picked.push(r); });

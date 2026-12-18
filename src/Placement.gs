@@ -376,7 +376,7 @@ function placementReport_(s) {
              subskill_name: subskillName_(clean_(r.subskill)), difficulty: String((qrow[String(r.qid)] || {}).difficulty || r.difficulty || ''), type: String(Q.type || 'mcq'),
              answer: clean_(r.final_answer), right: Number(r.try1_correct) === 1, blank: String(r.profile) === 'BLANK',
              time_s: Math.round(Number(r.time_try1_sec) || 0), band: m ? m[1].toLowerCase() : '', step: it.a || '',
-             away_sec: Number(r.away_sec) || 0, away_flag: /LEFT_THEN_RIGHT/.test(String(r.flags || '')) };
+             away_sec: Number(r.away_sec) || 0, away_flag: /LEFT_THEN_RIGHT/.test(String(r.flags || '')), helper: Number(r.helper_n) > 0 ? clean_(r.helper_kinds) || 'other' : '' };   // #139
   });
   var skills = plSkillLevels_(rows, results), teach = rec ? plTeachFirst_(skills, results) : [];
   var doms = PL_DOMAINS_.map(function (d) {

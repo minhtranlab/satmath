@@ -116,7 +116,7 @@
     $$('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
     if (id === 'scr-home') navSet('home'); else if (id === 'scr-result') navSet('result');
     else if (id === 'scr-skills' || id === 'scr-skill' || id === 'scr-mist' || id === 'scr-hist') navSet(id.slice(4));
-    else if (id === 'scr-test') navSet($('#scr-test').classList.contains('viewing') ? 'view' : 'set');
+    else if (id === 'scr-test') { navSet($('#scr-test').classList.contains('viewing') ? 'view' : 'set'); setTimeout(placeHere, 50); }   // #139 this page holds the work
   }
 
   /* ---------------- #43 browser Back / phone back gesture / Backspace ----------------
@@ -1361,7 +1361,7 @@
       $('.undo', row).onclick = function () { toggleElim(q.qid, L); };
     });
     var inp = $('.spr-in', box);
-    if (inp) bindSpr(q, inp, box);
+    if (inp) { bindSpr(q, inp, box); kpAdd($('.spr-box', box)); }   // #139 keypad on touch
     return box;
   }
   /** Punctuation or a word piece right after inline math ("\\(x\\)?", "\\(10\\)-inch,") stays on the same line as the math. */
@@ -2055,7 +2055,7 @@
         h += '<div class="card res-part"><h3><span>' + esc(p.title || 'Part ' + p.part) + '</span><span>' + r + ' / ' + p.questions.length + '</span></h3><div class="rgrid">' +
           p.questions.map(function (q) {
             var tm = teacher && q.t !== undefined;                       // #66 the teacher sees the time under the cell (S / R: always)
-            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '') + (q.a ? ' · Asked' : '') + (q.ck ? ' · Checked' : '') + (q.m ? ' · Marked ⚑' : '')) + '">' + (q.a ? '<b class="ra" aria-label="Asked">A</b>' : '') + (q.m ? '<b class="rm" aria-label="Marked">⚑</b>' : '') + (q.ck ? '<b class="rck" aria-label="Checked">✓</b>' : '') + '<span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
+            return '<button type="button" class="rcell ' + q.status + (tm ? ' tm' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code + (tm ? ' · ' + tTitle(q.t, q.nm) : '') + (q.a ? ' · Asked' : '') + (q.ck ? ' · Checked' : '') + (q.m ? ' · Marked ⚑' : '') + (q.hp ? ' · ⚠ ' + helperWords(q.hp) : '')) + '">' + (q.hp ? '<b class="rh" aria-label="Helper tools">⚠</b>' : '') + (q.a ? '<b class="ra" aria-label="Asked">A</b>' : '') + (q.m ? '<b class="rm" aria-label="Marked">⚑</b>' : '') + (q.ck ? '<b class="rck" aria-label="Checked">✓</b>' : '') + '<span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
               (tm ? '<span class="rtm' + (q.badge ? ' ' + q.badge : '') + '">' + mmss(q.t) + '</span>' : '') + '</button>'; }).join('') + '</div>' + gridKeyHtml(p.questions, teacher) + '</div>';
       });
     }
@@ -2464,7 +2464,7 @@
                    tried: (q.tried || []).concat(!corr && mcq ? [a] : []), best: VW.best ? { right: VW.best.right + (corr ? 1 : 0), n: VW.best.n } : null };
       var sid = VW.sid;
       if (VW.pwt) { if (!q.n_tries && corr) mine.status = 'right'; }
-      enqueue({ label: 'Your try', fn: VW.pwt ? 'pwtCheck' : 'checkTry', args: [A.code, sid, q.qid, ans, secs, n], apply: function () { applyCheck(q, ans, mine); },
+      enqueue({ label: 'Your try', fn: VW.pwt ? 'pwtCheck' : 'checkTry', args: [A.code, sid, q.qid, ans, secs, n, hlpTry(sid, q.qid)], apply: function () { applyCheck(q, ans, mine); },
         undo: function () {
           if (!VW || VW.sid !== sid) return;
           q.status = before.status; q.tried = before.tried; q.n_tries = before.n_tries; q.tries_left = before.tries_left; q.answer = before.answer;
@@ -2485,7 +2485,7 @@
       return;
     }
     btn.disabled = true;
-    call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs, (q.n_tries || 0) + 1).then(function (r) {   // #128 numbered: a second press after a lost reply saves nothing twice
+    call(VW.pwt ? 'pwtCheck' : 'checkTry', A.code, VW.sid, q.qid, ans, secs, (q.n_tries || 0) + 1, hlpTry(VW.sid, q.qid)).then(function (r) {   // #128 numbered: a second press after a lost reply saves nothing twice
       if (r.ended) { pwtEnded(r); return; }
       if (r.stale) { pwtStale(r); return; }
       if (r.skipped) { pwtSkipped(q, r); return; }
@@ -2591,7 +2591,7 @@
         if (fin) { var f = String(fin).toUpperCase(); (picks[f] = picks[f] || []).push(String(s.name || 'Student').split(/\s+/)[0]); }
         var path = tries.length ? tries.map(function (t) { return esc(t.a || '–') + (k ? (t.ok ? ' <span class="ok">✓</span>' : ' <span class="no">✗</span>') : ''); }).join(' → ') : 'blank';
         return '<span class="gs-one"><b>' + esc(s.name || 'Student') + '</b>: ' + path + (tries.length > 1 ? ' <span class="muted">(' + tries.length + ' tries)</span>' : '') +
-          ' · ' + bdgT(s.badge, s.time_s, s.norm_s, s.total_s, s.away_s) + (s.badge ? ' ' + (s.badge === 'S' ? 'slow' : 'rushed') : '') + (s.away_s ? ' · left the window ' + durStr(s.away_s) : '') + '</span>';
+          ' · ' + bdgT(s.badge, s.time_s, s.norm_s, s.total_s, s.away_s) + (s.badge ? ' ' + (s.badge === 'S' ? 'slow' : 'rushed') : '') + (s.away_s ? ' · left the window ' + durStr(s.away_s) : '') + (s.helper && s.helper !== 'away' ? ' · <span class="t-hlp" title="Helper tools while this question was open">⚠ ' + esc(helperWords(s.helper)) + '</span>' : '') + '</span>';   // #139 teacher only
       }).join('');
     }
     if (LIVE && !PRES) strip = pwtStrip(LIVE);
@@ -3605,7 +3605,7 @@
   function showTeacher() { show('scr-teacher'); if (window.SMLT) window.SMLT.show(); }
   function initTeacher() {
     // the teacher page (TeacherPage.html) uses these helpers of the student client
-    window.SMLX = { pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
+    window.SMLX = { helperWords: helperWords, hlp: function () { return HLP; }, place: function () { return PLACE; }, pwtT: function () { return A.pwtT; }, pre: function () { return VW && VW.pre ? { after: VW.pre.after, qid: VW.pre.qid, q: VW.pre.q } : null; }, ms: { html: msHtml, pieTap: msPieTap, skill: msSkillBody, listOf: msListOf, listHtml: msListHtml, ladder: msLadder, S: MS, LV: MS_LV }, durStr: durStr, awayLine: awayLine, nav: navSet, A: A, $: $, $$: $$, el: el, esc: esc, call: call, toast: toast, modal: modal, errMsg: errMsg, typeset: typeset, enqueue: enqueue, whenSaved: whenSaved, WQ: WQ,
                     figHtml: figHtml, noWrapMath: noWrapMath, show: show, renderResult: renderResult, bdg: bdg, qcell: qcell, goOver: goOver, mmss: mmss, tTitle: tTitle, bdgT: bdgT,
                     goState: function () { return VW && VW.go ? VW.go : null; }, goRefresh: goRefresh, goPreKey: goPreKey, openTest: openTest, openFix: openFix, penStats: function () { return { frames: PEN_R.frames, rebuilds: PEN_R.rebuilds, paints: PEN_R.paints, parts: PEN_R.parts, strokes: PEN.strokes.length, px: PEN.cvs.map(function (c) { return [c.width, c.height]; }) }; }, presAuto: presAutoGet, inkKeep: function (sid) { PKEEP.sid = sid || null; if (!sid) PKEEP.map = {}; },   // #110 Live; #128 tests
                     exitViewerQuiet: function () {
@@ -3687,10 +3687,165 @@
     if (document.visibilityState === 'hidden') return;
     var d = Date.now() - AWAY.t0, q = AWAY.q; AWAY.t0 = 0; AWAY.q = null;
     if (!A.st || A.st.phase !== 'test' || A.view || !q) return;
+    if (HLP.shotLeave && HLP.shotLeave.k === 's:' + q && Date.now() - HLP.shotLeave.at < 120000) { HLP.shotLeave = null; return; }   // #139 a screenshot, not a leave
     var set = (A.test && A.test.settings) || {};
     if (d < (Number(set.away_min_sec) || 2) * 1000) return;
     log('away', q, Math.round(d)); persist();
     if (A.pl && set.away_notice) toast('You just left the test window. Your teacher can see this.', 4000);
+  }
+
+  /* ================= #139 (Math Gym #219) helper tools while a question is open =================
+     The page can see a few things in this window (it cannot see a phone photo or another device):
+       shot  — a screenshot shortcut (Cmd/Ctrl+Shift+3/4/5, Win+Shift+S, PrintScreen; on a Mac the digit often never reaches the
+               page, so Cmd+Shift held and the window losing focus within 1.5 s counts as one);
+       drag  — a screenshot-style drag across the question (from near a top corner to the opposite bottom side; not on an answer,
+               not with the pen, not with a finger);
+       panel — a browser side panel opening (the page gets narrower while the browser window keeps its width);
+       away  — leaving the window ≥ 2 s. In a set this IS the #48 leave log (merged on the server, never counted twice).
+     STUDENT: a calm note "Try it yourself first" for 4 s, at most once per question; never blocks, never a mark.
+     TEACHER: ⚠ on that question (Control, results, go-over, Placement). Set: 'helper' events → Responses helper_n / kinds / sec;
+     Fix / Practice with teacher: the counts go with the next try (Tries; Responses too in a session). */
+  var HELPER_WORDS = { shot: 'screenshot', drag: 'screenshot drag', panel: 'browser side panel', away: 'left the page', other: 'other' };
+  function helperWords(k) { return String(k || '').split(',').filter(String).map(function (x) { return HELPER_WORDS[x] || x; }).join(', '); }
+  var HLP = { by: {}, ms: 0, msKey: '', panelAt: 0, panelKey: '', iw: window.innerWidth, ow: window.outerWidth, dn: null, leftAt: 0, leftKey: '', noteT: 0, shotLeave: null };
+  function hlpKey() {
+    if (A.teacher || !A.code) return '';
+    var sc = $('#scr-test'); if (!sc || !sc.classList.contains('on') || $('#modal-root').classList.contains('on') || (PLACE && PLACE.cover)) return '';
+    if (VW) { if (VW.go) return ''; var q = curQ(); return q && q.status === 'open' ? 'v:' + VW.sid + ':' + q.qid : ''; }   // Fix / Practice with teacher
+    if (A.st && A.st.phase === 'test' && !A.view) { var q2 = curQ(); return q2 ? 's:' + q2.qid : ''; }   // every set (practice, Mixed, Review, assignments, Daily goal, Placement, modules)
+    return '';
+  }
+  function hlpRec(k) { return HLP.by[k] = HLP.by[k] || { n: 0, k: [], s: 0, tn: 0, tk: [], ts: 0, noted: false }; }
+  function hlpSignal(kind, sec, key, quiet) {
+    var k = key || hlpKey(); if (!k) return;
+    var r = hlpRec(k); r.n++; r.tn++; if (r.k.indexOf(kind) < 0) r.k.push(kind); if (r.tk.indexOf(kind) < 0) r.tk.push(kind);
+    r.s += sec || 0; r.ts += sec || 0;
+    if (k.charAt(0) === 's' && kind !== 'away') { log('helper', k.slice(2), kind + ':' + Math.round(sec || 0)); persist(); }   // a set: an event (away = the #48 log)
+    if (k.charAt(0) === 'v' && VW && VW.pwt) { var p = k.split(':'); call('pwtHelperPing', A.code, p[1], p.slice(2).join(':'), kind).catch(function () {}); }   // the teacher's Control
+    if (!quiet) hlpNote(k);
+  }
+  function hlpNote(k) {
+    var r = hlpRec(k); if (r.noted) return; r.noted = true;
+    var n = $('#hlp-note'); if (!n) { n = document.createElement('div'); n.id = 'hlp-note'; n.className = 'hlp-note'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
+    n.textContent = 'Try it yourself first'; n.classList.add('on'); clearTimeout(HLP.noteT);
+    HLP.noteT = setTimeout(function () { n.classList.remove('on'); }, 4000);
+  }
+  /** Fix / Practice with teacher: the part that goes with this try (what happened since the last try on this question). */
+  function hlpTry(sid, qid) {
+    var r = HLP.by['v:' + sid + ':' + qid]; if (!r || !r.tn) return null;
+    var o = { n: r.tn, k: r.tk.join(','), s: Math.round(r.ts) }; r.tn = 0; r.tk = []; r.ts = 0; return o;
+  }
+  window.addEventListener('keydown', function (e) {
+    var mod = e.metaKey || e.ctrlKey;
+    if (e.key === 'PrintScreen') HLP.ps = Date.now();
+    if (e.key === 'PrintScreen' || (mod && e.shiftKey && /^Digit[345]$/.test(e.code)) || (e.metaKey && e.shiftKey && e.code === 'KeyS')) { HLP.ms = 0; hlpSignal('shot'); return; }
+    if (e.metaKey && e.shiftKey && (e.key === 'Meta' || e.key === 'Shift')) { HLP.ms = Date.now(); HLP.msKey = hlpKey(); }   // Cmd+Shift held: macOS may take the digit
+  }, true);
+  window.addEventListener('keyup', function (e) { if (e.key === 'PrintScreen' && !(HLP.ps && Date.now() - HLP.ps < 1500)) hlpSignal('shot'); }, true);   // Windows: keyup only
+  function hlpLeft() {
+    if (HLP.leftAt) return;
+    var k = hlpKey(); if (!k) return;
+    if (HLP.ms && Date.now() - HLP.ms < 1500 && HLP.msKey === k) { HLP.ms = 0; hlpSignal('shot', 0, k, true); HLP.leftShot = true; HLP.shotLeave = { k: k, at: Date.now() }; } else HLP.leftShot = false;
+    HLP.leftAt = Date.now(); HLP.leftKey = k;
+  }
+  function hlpBack() {
+    if (!HLP.leftAt) return; var d = Date.now() - HLP.leftAt, k = HLP.leftKey; HLP.leftAt = 0;
+    if (HLP.leftShot) { HLP.leftShot = false; hlpNote(k); return; }    // the screenshot: one note, no "away" on top
+    var set = (A.test && A.test.settings) || {};
+    if (d < (Number(set.away_min_sec) || 2) * 1000) return;
+    if (k.charAt(0) === 's') { hlpRec(k); if (k === hlpKey()) hlpNote(k); return; }   // a set: counted by the #48 log; the note only
+    hlpSignal('away', Math.round(d / 1000), k, k !== hlpKey());
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) hlpLeft(); else hlpBack(); });
+  window.addEventListener('blur', function () { clearTimeout(HLP.blurT); HLP.blurT = setTimeout(function () { var a = document.activeElement; if (a && (a.tagName === 'IFRAME' || (a.closest && a.closest('#calc-panel'))) && !document.hidden) return; hlpLeft(); }, 0); });
+  window.addEventListener('focus', function () { clearTimeout(HLP.blurT); hlpBack(); });
+  window.addEventListener('resize', function () {
+    var iw = window.innerWidth, ow = window.outerWidth, same = ow > 0 && Math.abs(ow - HLP.ow) <= 8;
+    if (same && iw <= HLP.iw - 120) { HLP.panelAt = Date.now(); HLP.panelKey = hlpKey(); if (HLP.panelKey) hlpSignal('panel', 0, HLP.panelKey); }
+    else if (same && iw >= HLP.iw + 120 && HLP.panelAt) { var k = HLP.panelKey; if (k) { var r = hlpRec(k), sec = Math.round((Date.now() - HLP.panelAt) / 1000); r.s += sec; r.ts += sec; if (k.charAt(0) === 's') { log('helper', k.slice(2), 'panel:' + sec); persist(); r.n++; } } HLP.panelAt = 0; }
+    HLP.iw = iw; HLP.ow = ow;
+  });
+  function hlpCard() { var q = curQ(); return q ? qBox(q.qid) : null; }
+  document.addEventListener('pointerdown', function (e) {
+    HLP.dn = null; var k = hlpKey(), c = k && hlpCard(); if (!c || e.pointerType === 'touch') return;
+    if (PEN && PEN.on) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable="true"], .ch, .ch-row, .mkpad, .float-panel, .q-divider')) return;
+    var r = c.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / Math.max(1, Math.min(r.height, window.innerHeight - r.top));
+    if (fx < -0.08 || fx > 1.08 || fy < -0.15 || fy > 1.1) return;
+    if (!((fx < 0.25 || fx > 0.75) && fy < 0.3)) return;                  // near a TOP corner
+    HLP.dn = { x: e.clientX, y: e.clientY, k: k, w: r.width, left: fx < 0.5 };
+  }, true);
+  function hlpDragEnd(x, y) {
+    var d = HLP.dn; HLP.dn = null; if (!d || d.k !== hlpKey()) return;
+    var dx = x - d.x, dy = y - d.y;
+    if (dy > 80 && Math.abs(dx) >= 0.5 * d.w && (d.left ? dx > 0 : dx < 0)) hlpSignal('drag', 0, d.k);
+  }
+  document.addEventListener('pointerup', function (e) { hlpDragEnd(e.clientX, e.clientY); }, true);
+  document.addEventListener('pointercancel', function () { if (HLP.dn) HLP.dnc = HLP.dn; }, true);
+  document.addEventListener('dragover', function (e) { HLP.dx = e.clientX; HLP.dy = e.clientY; }, true);
+  document.addEventListener('dragend', function () { if (HLP.dnc) { HLP.dn = HLP.dnc; HLP.dnc = null; hlpDragEnd(HLP.dx || 0, HLP.dy || 0); } }, true);
+
+  /* ================= #139 (Math Gym #229) one place at a time =================
+     The page that opens a set / session holds the student's work (script cache: browser id + tab id). Another device or tab gets
+     a cover "This is open on another device." + "Use here" — checked when work opens, on focus / visibility, and with Check / Next.
+     The cover only lies over the page: typed answers stay, and the question on screen is never swapped by this. */
+  var PLACE = { id: '', cover: false, busy: false, t: 0 };
+  function placeId() {
+    if (PLACE.id) return PLACE.id;
+    var rn = function () { return Math.random().toString(36).slice(2, 10); };
+    var d = LS.get('sml_dev'); if (!d) { d = rn(); LS.set('sml_dev', d); }
+    var t = ''; try { t = sessionStorage.getItem('sml_tab') || ''; if (!t) { t = rn(); sessionStorage.setItem('sml_tab', t); } } catch (e) { t = rn(); }
+    return PLACE.id = d + '.' + t;
+  }
+  function placeWork() { var sc = $('#scr-test'); return !A.teacher && !!A.code && !!sc && sc.classList.contains('on') && !(VW && VW.go) && !!(VW || (A.st && A.st.phase === 'test')); }
+  function placeHere() { if (!placeWork()) return; PLACE.t = Date.now(); call('placeHere', A.code, placeId()).catch(function () {}); placeCover(false); }
+  function placeCheck() {
+    if (!placeWork() || PLACE.busy || PLACE.cover) return; PLACE.busy = true;
+    call('placeCheck', A.code, placeId()).then(function (r) { PLACE.busy = false; if (r && r.elsewhere && placeWork()) placeCover(true); }).catch(function () { PLACE.busy = false; });
+  }
+  function placeCover(on) {
+    var c = $('#place-cover');
+    if (!on) { if (c) c.hidden = true; PLACE.cover = false; return; }
+    if (!c) { c = document.createElement('div'); c.id = 'place-cover'; c.className = 'place-cover'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); document.body.appendChild(c); }
+    c.innerHTML = '<div class="place-box"><p class="place-t">This is open on another device.</p><button type="button" class="btn-blue" id="place-use">Use here</button></div>';
+    c.hidden = false; PLACE.cover = true;
+    var b = $('#place-use'); b.focus();
+    b.onclick = function () { b.disabled = true; b.textContent = 'One moment…'; call('placeHere', A.code, placeId()).then(function () { placeCover(false); }).catch(function (e) { b.disabled = false; b.textContent = 'Use here'; toast(errMsg(e), 3000); }); };
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(placeCheck, 300); });
+  window.addEventListener('focus', function () { setTimeout(placeCheck, 300); });
+  document.addEventListener('click', function (e) {                    // with Check / Next: after the page has done its part
+    var b = e.target.closest && e.target.closest('#btn-check, #btn-pwt-next, #btn-next, #btn-back');
+    if (b) setTimeout(placeCheck, 700);
+  }, true);
+
+  /* ================= #139 (Math Gym #228 / #231) the maths keypad on touch screens =================
+     The grid-in box gets an on-screen keypad (0–9 . / − ⌫) so the iPad keyboard does not cover the question; Answer Preview stays.
+     A device is "touch" once a finger touched it (kept on this device); mouse / keyboard devices are unchanged. The keys go through
+     the same box (the #108 entry rules: sprClean, 5 characters, 6 with "−"). */
+  var KP = { touch: false };
+  try { KP.touch = LS.get('sml_touch') === 1 || (navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches); } catch (e) {}
+  function kpSeen() { if (KP.touch) return; KP.touch = true; LS.set('sml_touch', 1); kpAll(); }
+  window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') kpSeen(); }, true);
+  window.addEventListener('touchstart', kpSeen, { capture: true, passive: true });
+  function kpAll() { $$('.spr-box').forEach(function (b) { kpAdd(b); }); }
+  var KP_KEYS = ['7', '8', '9', '/', '4', '5', '6', '.', '1', '2', '3', '−', '0', '⌫'];
+  function kpAdd(box) {
+    if (!KP.touch || A.teacher || !box || $('.mkpad', box)) return;
+    var inp = $('.spr-in', box); if (!inp) return;
+    inp.setAttribute('inputmode', 'none');
+    var pad = document.createElement('div'); pad.className = 'mkpad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Number keys');
+    pad.innerHTML = KP_KEYS.map(function (k) { return '<button type="button" class="mk' + (k === '⌫' ? ' mk-del' : k === '0' ? ' mk-0' : '') + '" data-k="' + k + '" aria-label="' + (k === '⌫' ? 'Delete' : k === '−' ? 'Minus' : k === '/' ? 'Fraction bar' : k === '.' ? 'Decimal point' : k) + '">' + k + '</button>'; }).join('');
+    box.appendChild(pad);
+    pad.addEventListener('pointerdown', function (e) { e.preventDefault(); }, true);   // the box keeps its focus (no keyboard)
+    pad.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-k]'); if (!b || inp.readOnly || inp.disabled) return;
+      var k = b.getAttribute('data-k'), v = inp.value;
+      if (k === '⌫') v = v.slice(0, -1);
+      else if (k === '−') v = v.charAt(0) === '-' ? v.slice(1) : '-' + v;
+      else v = v + k;
+      inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   }
   function setZoom(z) {
     A.st.zoom = Math.round(Math.max(0.8, Math.min(1.8, z)) * 10) / 10; persist(); applyZoom();
