@@ -40,7 +40,7 @@ jobs:
     needs: test
     if: github.repository == 'minhtranlab/satmath' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,21 +77,15 @@ jobs:
         run: |
           MSG="$(git log -1 --format=%s | cut -c1-90)"
           clasp create-deployment --deploymentId "${{ steps.dep.outputs.id }}" --description "${GITHUB_SHA::7} ${MSG}"
-      - name: Sheet update for this version (Update.gs via ?update=1)
+      - name: Wait for this build, then Sheet update (?update=1) + cache clear (?flush=1)
         if: steps.dep.outputs.id != ''
-        run: |
-          URL="https://script.google.com/macros/s/${{ steps.dep.outputs.id }}/exec?update=1"
-          for i in 1 2 3; do
-            R="$(curl -sSL --max-time 330 "$URL" | head -c 400 || true)"
-            echo "→ $R" | head -3
-            case "$R" in
-              "SAT Math Lib update: done"*|"SAT Math Lib update: already up to date"*) exit 0 ;;
-              "SAT Math Lib update: busy"*) sleep 30 ;;
-              "SAT Math Lib update: FAILED"*) echo "::error::Sheet update failed: open the Apps Script editor → Executions to see which step"; exit 1 ;;
-              *) echo "::error::No answer from the web app. If it says authorization is required: Minh opens the Apps Script editor, runs updateAfterNewVersion once and presses Allow (needed only when the app asks for a new permission)"; sleep 20 ;;
-            esac
-          done
-          exit 1
+        # #137 (copied from Math Gym #97) the old version can answer for a while after create-deployment: tools/after_deploy.sh
+        # polls ?build=1 until it says this commit (≤ 3 min, back-off 5 → 30 s), checks that ?update=1 / ?flush=1 answered from it.
+        env:
+          DEPLOY_ID: ${{ steps.dep.outputs.id }}
+          WANT: ${{ github.sha }}
+          WAIT_MAX: '180'
+        run: bash tools/after_deploy.sh
       - name: Remove credentials
         if: always()
         run: rm -f ~/.clasprc.json

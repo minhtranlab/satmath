@@ -217,6 +217,7 @@
     $('#login-form').addEventListener('submit', function (e) { e.preventDefault(); doLogin($('#login-code').value, false); });
     var out = function () { LS.del('tz_code'); LS.del('tz_active'); A.student = null; A.teacher = false; A.code = null; $('#login-code').value = ''; $('#login-err').textContent = ''; show('scr-login'); };
     $('#btn-logout').onclick = out; $('#t-logout').onclick = out;
+    $('#home-rf').onclick = homeRefresh;                              // #137 ↻ on Home
     var saved = LS.get('tz_code');
     if (saved) {
       // #42: signed in on this device → the last home page shows at once while the server checks the code
@@ -282,6 +283,16 @@
     }).catch(function (e) { if (!have) $('#home-list').innerHTML = '<div class="empty">Could not load your page: ' + esc(errMsg(e)) + ' <br><br><button class="btn-outline" onclick="location.reload()">Reload</button></div>'; });
   }
   /** A newer home page: drawn again only while the student is on it and not typing / in a dialog. */
+  /** #137 ↻ on Home: read the Sheet itself now (no cached copy). */
+  function homeRefresh() {
+    var b = $('#home-rf'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('spin');
+    var nav = A.homeNav = (A.homeNav || 0) + 1;
+    call('homeData', A.code, true).then(function (r) {
+      b.disabled = false; b.classList.remove('spin');
+      if (nav !== A.homeNav) return;
+      r._code = A.code; A.homeAt = Date.now(); A.home = r; LS.set('sml_home', { code: A.code, name: A.student.name, home: r }); renderHomeQuiet(r);
+    }).catch(function (e) { b.disabled = false; b.classList.remove('spin'); toast(errMsg(e)); });
+  }
   function renderHomeQuiet(r) {
     if (!$('#scr-home').classList.contains('on') || $('#modal-root').classList.contains('on')) return;
     var a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
@@ -512,19 +523,27 @@
     return h + '</span>';
   }
   function msLadLabel(k) { return k.steps + ' of 9' + (k.src ? ', ' + MS_LV[k.src] : ''); }
-  function openSkills(again) {
+  /* #137 (Math Gym #215) My skills keeps its last copy on this device too (one per student code): shown at once, then the
+     server's answer replaces it quietly when it changed. ↻ = read the Sheet itself now. */
+  function msLsGet() { try { var o = JSON.parse(localStorage.getItem('sml_ms|' + A.code) || 'null'); return o && o.d ? o.d : null; } catch (e) { return null; } }
+  function msLsPut(d) { try { var t = JSON.stringify({ d: d, at: Date.now() }); if (t.length < 700000) localStorage.setItem('sml_ms|' + A.code, t); } catch (e) { /* storage off / full */ } }
+  function openSkills(again, fresh) {
     msWho();
-    show('scr-skills'); window.scrollTo(0, 0);
-    var have = MS.d && MS.code === A.code ? MS.d : null;
-    if (have) msRender(have); else $('#ms-main').innerHTML = '<div class="spinner"></div>';
+    show('scr-skills'); if (!fresh) window.scrollTo(0, 0);
+    var have = MS.d && MS.code === A.code ? MS.d : msLsGet();
+    if (have && !fresh) { MS.d = have; MS.code = A.code; msRender(have); } else if (!have) $('#ms-main').innerHTML = '<div class="spinner"></div>';
     if (have && again === false) return;
-    call('mySkills', A.code).then(function (d) {
+    var b = $('#ms-rf'); if (fresh && b) { b.disabled = true; b.classList.add('spin'); }
+    call('mySkills', A.code, !!fresh).then(function (d) {
       var same = have && JSON.stringify(have) === JSON.stringify(d);
-      MS.d = d; MS.code = A.code;
-      if (!same && $('#scr-skills').classList.contains('on')) { var y = window.scrollY; msRender(d); window.scrollTo(0, y); }
-    }).catch(function (e) { if (!have) $('#ms-main').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
+      MS.d = d; MS.code = A.code; msLsPut(d);
+      if ((!same || fresh) && $('#scr-skills').classList.contains('on')) { var y = window.scrollY; msRender(d); window.scrollTo(0, y); }
+    }).catch(function (e) { var bb = $('#ms-rf'); if (bb) { bb.disabled = false; bb.classList.remove('spin'); } if (!have) $('#ms-main').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; else toast(errMsg(e)); });
   }
-  function msRender(d) { $('#ms-main').innerHTML = '<h1 class="ms-h1">My skills</h1>' + msHtml(d, {}); }
+  function msRender(d) {
+    $('#ms-main').innerHTML = '<div class="hz-hrow"><h1 class="ms-h1">My skills</h1><button class="hz-rf" id="ms-rf" type="button" title="Refresh" aria-label="Refresh">↻</button></div>' + msHtml(d, {});
+    $('#ms-rf').onclick = function () { openSkills(true, true); };
+  }
   /** The My skills blocks (#121 order): My progress (top, wide) · This week's gains · Why I miss questions · My mistakes
    *  (pie) · Skill map. o.teacher: no gains box, no Practice buttons, tick boxes on the map; o.part 'top' = progress + pie
    *  side by side, 'rest' = why + map (the teacher's student page puts Recommended between them). */

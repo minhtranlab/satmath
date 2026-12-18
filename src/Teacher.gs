@@ -102,10 +102,8 @@ function lastActivity_(sets) {
   var ms = 0; sets.forEach(function (s) { ms = Math.max(ms, toMs_(s.submitted_at) || toMs_(s.last_saved_at) || toMs_(s.created_at)); });
   return ms;
 }
-function teacherHome(code) {
-  cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
-  requireTeacher_(code);
-  // Students / codes / tags typed in the Sheet: synced only after a hand edit (onEdit flag) or once an hour (#42)
+/** Students / codes / tags typed in the Sheet: synced only after a hand edit (onEdit flag) or once an hour (#42). */
+function teacherSync_() {
   var cc = CacheService.getScriptCache();
   if (cc.get('sml_dirty_sync') || !cc.get('sml_synced')) {
     // #117 under the lock (it appends Review rows and writes Responses / Students cells that student calls write too);
@@ -120,7 +118,10 @@ function teacherHome(code) {
       _readMode = 'cached';
     }
   }
+}
+function teacherHome0_() {
   var students = readTable_('Students').rows.filter(function (r) { return normCode_(r.student_code); });
+  var hid = hiddenMap_();                                            // #137 hidden test students (the page shows them on "Show test students")
   var sets = readTable_('Sets').rows.filter(function (s) { return !isHidden_(s); });
   var resp = readTable_('Responses').rows, rev = readTable_('Review').rows, asg = readTable_('Assignments').rows;
   var by = {};
@@ -129,10 +130,11 @@ function teacherHome(code) {
   resp.forEach(function (r) { var o = by[normCode_(r.student_code)]; if (o && r.asked && String(r.ask_status) === 'open') o.asks++; });
   rev.forEach(function (r) { var o = by[normCode_(r.student_code)]; if (o && String(r.status) === 'open') o.review++; });
   var modL = modLatest_();                                           // #101 latest real-test module range per student
+  var cards = teacherCards_(Object.keys(by).filter(function (k) { return by[k].active; }));   // #137 the home cards
   var stOut = Object.keys(by).map(function (k) {
     var o = by[k], ms = lastActivity_(o.sets);
     return { code: o.code, name: o.name, active: o.active, classes: o.classes, last: ms ? dateStr_(new Date(ms)) : '', last_ms: ms, asks: o.asks, review: o.review,
-             n_sets: o.sets.filter(isFinished_).length, mod: modL[o.code] || null };
+             n_sets: o.sets.filter(isFinished_).length, mod: modL[o.code] || null, hidden: hid[o.code] || '', card: cards[o.code] || null };
   }).sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name); });
   var classes = readTable_('Classes').rows.filter(function (c) { return c.class_id; }).map(function (c) {
     var mem = codesOf_(c.student_codes).filter(function (x) { return by[x]; });
@@ -141,10 +143,10 @@ function teacherHome(code) {
     var open = asg.filter(function (a) { return String(a.status) === 'published' && targetMembers_(a).some(function (x) { return mem.indexOf(x) >= 0; }); }).filter(function (a) {
       return mem.some(function (x) { return !by[x].sets.some(function (s) { return String(s.assignment_id) === String(a.assignment_id) && isFinished_(s); }); });
     }).length;
-    return { class_id: String(c.class_id), name: String(c.name || c.class_id), active: c.active === '' || isYes_(c.active), members: mem.map(function (x) { return { code: x, name: by[x].name }; }),
+    return { class_id: String(c.class_id), name: String(c.name || c.class_id), active: c.active === '' || isYes_(c.active), members: mem.map(function (x) { return { code: x, name: by[x].name, hidden: hid[x] === 'yes' }; }),
              last: last ? dateStr_(new Date(last)) : '', asks: asks, open_assignments: open };
   });
-  var openAsks = resp.filter(function (r) { return r.asked && String(r.ask_status) === 'open'; }).length;
+  var openAsks = resp.filter(function (r) { return r.asked && String(r.ask_status) === 'open' && hid[normCode_(r.student_code)] !== 'yes'; }).length;
   var S = getSettings_();
   return { ok: true, classes: classes, students: stOut, open_asks: openAsks,
            mistake_types: String(S.mistake_types).split(/\s*;\s*/).filter(String), mistake_placeholder: S.mistake_placeholder };
@@ -183,11 +185,9 @@ function priorityOrder_(rows, single) {
 }
 
 /** fresh = the Refresh button (#97): read the Sheet itself for this call instead of the snapshots. */
-function classView(code, target, scope, fresh) {
-  if (fresh) _forceFresh = true;
-  cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
-  requireTeacher_(code);
+function classView0_(code, target, scope, fresh) {
   var T = resolveTarget_(target), mem = {}, names = {};
+  if (T.kind !== 'student') T.members = T.members.filter(function (c) { return !isHiddenStu_(c); });   // #137 hidden test students: off class lists
   T.members.forEach(function (c) { mem[c] = 1; });
   readTable_('Students').rows.forEach(function (r) { names[normCode_(r.student_code)] = String(r.name || r.student_code); });
   var allSets = readTable_('Sets').rows.filter(function (s) { return mem[normCode_(s.student_code)] && isFinished_(s) && !isHidden_(s); });
@@ -432,9 +432,7 @@ function resolveAsk(code, setId, qid, reopen) {
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
-function asksInbox(code) {
-  cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
-  requireTeacher_(code);
+function asksInbox0_(code) {
   var names = {}; readTable_('Students').rows.forEach(function (r) { names[normCode_(r.student_code)] = String(r.name || r.student_code); });
   var sets = {}; readTable_('Sets').rows.forEach(function (s) { sets[String(s.set_id)] = s; });
   var qc = {}; questionRows_().forEach(function (r) { qc[String(r.qid)] = clean_(r.code); });
@@ -442,9 +440,9 @@ function asksInbox(code) {
   var classes = readTable_('Classes').rows.filter(function (c) { return String(c.active) !== 'No'; }).map(function (c) {
     return { id: String(c.class_id), name: clean_(c.name), members: String(c.student_codes || '').split(/[,\s]+/).map(normCode_).filter(String) }; });
   var inCls = {}; classes.forEach(function (c) { c.members.forEach(function (m) { (inCls[m] = inCls[m] || []).push(c.id); }); });
-  var students = readTable_('Students').rows.filter(function (r) { return String(r.active) !== 'No'; }).map(function (r) { return { code: normCode_(r.student_code), name: String(r.name || r.student_code) }; })
+  var students = readTable_('Students').rows.filter(function (r) { return String(r.active) !== 'No' && hiddenVal_(r) !== 'yes'; }).map(function (r) { return { code: normCode_(r.student_code), name: String(r.name || r.student_code) }; })
     .sort(function (a, b) { return a.name.localeCompare(b.name); });
-  var out = readTable_('Responses').rows.filter(function (r) { return r.asked && String(r.ask_status) === 'open'; }).map(function (r) {
+  var out = readTable_('Responses').rows.filter(function (r) { return r.asked && String(r.ask_status) === 'open' && !isHiddenStu_(r.student_code); }).map(function (r) {
     return { set_id: String(r.set_id), qid: String(r.qid), code: qc[String(r.qid)] || '', student: names[normCode_(r.student_code)] || r.student_code, student_code: normCode_(r.student_code),
              classes: inCls[normCode_(r.student_code)] || [],
              note: clean_(r.ask_note), date: dateStr_(r.ask_at || r.submitted_at), ms: toMs_(r.ask_at || r.submitted_at), set_title: setTitle_(sets[String(r.set_id)] || {}),
@@ -454,8 +452,7 @@ function asksInbox(code) {
 }
 
 /* ============================== student profile ============================== */
-function studentProfile(code, sc, fresh) {
-  if (fresh) _forceFresh = true;                                    // the Refresh button (#97)
+function studentProfile0_(code, sc, fresh) {
   cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
   requireTeacher_(code);
   var st = findStudent_(sc); if (!st) throw new Error('FORM: Student not found.');
@@ -701,11 +698,10 @@ function asgRow_(aid) {
   return r;
 }
 /** Every assignment that is not deleted: title, who (class / student name), from–due, done x / y, started, status. */
-function teacherAssignments(code) {
-  requireTeacher_(code); cachedReads_();
+function teacherAssignments0_(code) {
   var names = {}; readTable_('Students').rows.forEach(function (r) { names[normCode_(r.student_code)] = String(r.name || r.student_code); });
   var cls = {}; readTable_('Classes').rows.forEach(function (c) { cls[String(c.class_id)] = String(c.name || c.class_id); });
-  var list = readTable_('Assignments').rows.filter(function (a) { return a.assignment_id && String(a.status) !== 'deleted'; }).map(function (a) {
+  var list = readTable_('Assignments').rows.filter(function (a) { return a.assignment_id && String(a.status) !== 'deleted' && !(String(a.target_type) === 'student' && isHiddenStu_(a.target_id)); }).map(function (a) {   // #137 a hidden test student's own assignments: not listed
     var info = assignmentInfo_(a, names), started = info.students.filter(function (x) { return x.state !== 'not started'; }).length;
     var who = String(a.target_type) === 'student' ? names[normCode_(a.target_id)] || String(a.target_id) : cls[String(a.target_id)] || String(a.target_id);
     var tp = []; try { tp = JSON.parse(String(a.topics || '[]')) || []; } catch (e) {}

@@ -64,5 +64,8 @@ run node pen132_test.js      # #132 iPad pen lag: ≤ 1 repaint per frame (only 
 run node pool135_test.js       # #135 ?pool=1: served-pool counts only (hold, overrides, batch live), no qid / key
 run node goal136_test.js       # #136 Daily goal (server): Asia/Saigon periods, owed + 3× cap, half-done set closes, size fixed, Pause / Edit / Stop next period, picker (Recommended / Choose, ramp, Skill_Profile), no key
 run node goal136_e2e_test.js   # #136 Daily goal (browser): phone card 5 → 7 owed → 15 cap → Done ✓, teacher builder, Assignment row, line + strip → Result
+run node build137_test.js      # #137 (MSB #97) ?build=1, ?update=1 / ?flush=1 name the build; tools/after_deploy.sh waits for its own build
+run node cards137_test.js      # #137 teacher-home cards, hidden test students in every list, Rushed rule on read, whole-answer cache
+run node cards137_e2e_test.js  # #137 browser: cards laptop + iPad, Show test students (home + Assign), student ↻ Home / My skills
 run node book106_test.js     # #106 book chapter homework: lists → Book_Chapters / Book_Homework, Basic / Advanced / Full (same for all, book order, capped) or By level (per student, unseen, own level + stretch), whole class, result, Book chapters view
 echo "ALL SUITES PASSED"

@@ -14,7 +14,7 @@
 
 var SHEET_ID = '1kvaTZbsSU6ZpI7B6pbYiuQklau2qot8l1bmT_Rc8l2g';          // "SAT Math Lib – Data" (minhtranipad@gmail.com)
 var LIBRARY_FOLDER_ID = '1kv4i4SLgFFJDOBztZdYt6OFN3EPsQI81';             // Drive: SAT › SAT Math Lib › SAT Math Lib - Library (private)
-var APP_VERSION = 'v0.26.0 (2026-12-17, Daily goal: recurring homework by count, adaptive topics, owed questions carry over)';
+var APP_VERSION = 'v0.27.0 (2026-12-18, from Math Gym: teacher home cards, hidden test students, Rushed = wrong + fast, answer cache + ↻, deploy waits for its build)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -33,11 +33,15 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.pool === '1') {
     return ContentService.createTextOutput(poolCounts_()).setMimeType(ContentService.MimeType.JSON);
   }
+  // #137 (MSB #97) which build this deployment serves right now: the Action waits for its own commit before ?update=1 / ?flush=1.
+  if (e && e.parameter && e.parameter.build === '1') {
+    return ContentService.createTextOutput('SAT Math Lib build: ' + APP_BUILD).setMimeType(ContentService.MimeType.TEXT);
+  }
   // After editing the Sheet with another tool (no onEdit): ?flush=1 drops every snapshot. Returns one status line, no data.
   if (e && e.parameter && e.parameter.flush === '1') {
     var fc = CacheService.getScriptCache(), msg = 'wait 10 s';
     if (!fc.get('sml_flush')) { fc.put('sml_flush', '1', 10); msg = flushTabCache_(); }
-    return ContentService.createTextOutput('SAT Math Lib ' + msg).setMimeType(ContentService.MimeType.TEXT);
+    return ContentService.createTextOutput('SAT Math Lib ' + msg + ' · build ' + APP_BUILD).setMimeType(ContentService.MimeType.TEXT);
   }
   var t = HtmlService.createTemplateFromFile('Index');
   return t.evaluate()
@@ -80,7 +84,7 @@ var _forceFresh = false, _perfAllowInactive = false;                            
 var PRELOAD_TABS_ = ['Settings', 'Students', 'Classes', 'Assignments', 'Sets', 'Responses', 'Tries', 'Levels', 'Review', 'Questions', 'Batches', 'Skills', 'Skill_Profile', 'Time_Norms', 'Placements', 'Placement_Forms', 'Item_Overrides', 'Goals', 'Goal_Periods'];
 var _pre = null;
 var REF_TABS_ = ['Settings', 'Questions', 'Batches', 'Skills', 'Skill_Profile', 'Time_Norms', 'Placement_Forms', 'Item_Overrides'];
-function cachedReads_() { if (_forceFresh) return; _readMode = 'cached'; preloadTabs_(); }
+function cachedReads_() { if (_forceFresh) return; if (_readMode === 'cached' && _pre) return; _readMode = 'cached'; preloadTabs_(); }   // #137 once per call
 function preloadTabs_() {
   _pre = null;
   try { var keys = [EPOCH_KEY_]; PRELOAD_TABS_.forEach(function (n) { keys.push(tabVerKey_(n), tabHeadKey_(n)); }); _pre = CacheService.getScriptCache().getAll(keys) || {}; } catch (e) { _pre = null; }
@@ -236,13 +240,35 @@ function readTable_(name) {
   // #43: reference tabs (never updated by row number in a student's write call) come from the snapshot in write calls too
   if (!_wroteTabs[name] && (_readMode === 'cached' || (!_forceFresh && REF_TABS_.indexOf(name) >= 0))) {   // #127: a tab this call wrote → the Sheet
     t = tabFromCache_(name);
-    if (t) return (_tables[name] = t);
+    if (t) return (_tables[name] = rushRead_(name, t));
   }
   // the version is taken (or made) BEFORE reading: a write during the read changes it, so this snapshot is never used
   try { var c = CacheService.getScriptCache(); ver = tabToken_(name, c.getAll([tabVerKey_(name), EPOCH_KEY_]) || {}, c, true); } catch (e) {}
   t = readTableSheet_(name);
   tabToCache_(name, t, ver);
-  return (_tables[name] = t);
+  return (_tables[name] = rushRead_(name, t));
+}
+/** #137 (copied from Math Gym #192, Minh 09/12) Rushed (R badge, profile FAST_WRONG) = WRONG on the first try AND the time to
+ *  the final answer < ½ the time norm; a right answer is never Rushed. Worked out again on READ from the stored times (no data
+ *  rewrite), so every screen that shows R or counts rushed answers (results, go-over, Grid, What to go over, My skills "Why I
+ *  miss", the teacher's student page) uses it; new answers are stored with it too. Slow stays before Rushed. */
+function rushProfile_(r, type) {
+  var p = String(r.profile || '');
+  if (!p || p === 'BLANK' || p === 'SLOW_WRONG' || Number(r.try1_correct) === 1 || String(r.try1_answer === undefined ? '' : r.try1_answer).replace(/^'/, '') === '') return p;
+  var ta = Number(r.time_answer_sec), t = ta > 0 ? ta : Number(r.time_try1_sec) || 0, norm = timeNormFor_(type, r.difficulty);
+  if (!norm || !(t > 0)) return p;
+  return t < norm.target / 2 ? 'FAST_WRONG' : p === 'FAST_WRONG' ? 'WRONG' : p;
+}
+function rushRead_(name, t) {
+  if (name !== 'Responses' || !t || t._rush) return t;
+  var ty = {}; try { questionRows_().forEach(function (q) { ty[String(q.qid)] = String(q.type || 'mcq'); }); } catch (e) {}
+  var gone = 0, add = 0;
+  t.rows.forEach(function (r) {
+    var p0 = String(r.profile || ''), p = rushProfile_(r, ty[String(r.qid)] || 'mcq');
+    if (p !== p0) { if (p0 === 'FAST_WRONG') gone++; if (p === 'FAST_WRONG') add++; r.profile = p; }
+  });
+  try { Object.defineProperty(t, '_rush', { value: { gone: gone, added: add }, enumerable: false }); } catch (e) { t._rush = { gone: gone, added: add }; }
+  return t;
 }
 /** Does the tab exist? (from the snapshot when there is one) */
 function hasTab_(name) {
@@ -1064,7 +1090,8 @@ function gradeSet_(s, state, events) {
       ever_marked: !!(x.ever_marked || (ps.mark && ps.mark[q.qid])), visits: x.visits,
       time_try1_sec: round_(timeSec, 1), time_total_sec: round_(totalSec, 1), time_answer_sec: fin ? round_(ansSec, 1) : 0, pace_ratio: round_(tp.ratio, 2), time_rule: pl ? '' : 2,
       away_n: x.away_n || '', away_sec: x.away_n ? round_(x.away_ms / 1000, 0) : '',
-      calc_used: !!x.calc, ref_used: !!x.ref, profile: tp.profile, flags: flags.join(','), submitted_at: now,
+      calc_used: !!x.calc, ref_used: !!x.ref, profile: rushProfile_({ profile: tp.profile, try1_correct: fin ? (corr ? 1 : 0) : '', try1_answer: fin, time_answer_sec: fin ? ansSec : 0, time_try1_sec: timeSec, difficulty: tg.difficulty }, q.type || 'mcq'),
+      flags: flags.join(','), submitted_at: now,
       asked: ps.ask && q.qid in ps.ask ? 1 : '', ask_note: ps.ask && ps.ask[q.qid] ? txt_(ps.ask[q.qid]) : '',
       ask_at: ps.ask && q.qid in ps.ask ? now : '', ask_status: ps.ask && q.qid in ps.ask ? 'open' : '',
       ask_code: ps.ask && q.qid in ps.ask ? txt_(q.code || '') : ''

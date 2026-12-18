@@ -19,7 +19,7 @@ const T = 'TEACH-FX-9';
     const { page: tp } = await E.newPage('desktop1280');
     await login(tp, E.url, T);
     await tp.waitForSelector('#t-students');
-    check(await tp.$eval('#t-students', e => /Real-test score/i.test(e.innerText)), 'student list has a "Real-test score" column');
+    check(!!(await tp.$('#t-students .t-scard[data-prof="FX-T01"]')), 'the home has a card per student (#137; the real-test score shows on the card once there is one)');
     await tp.click('#t-students [data-prof="FX-T01"]'); await tp.waitForSelector('#t-p-asg'); await tp.click('#t-p-asg');
     await tp.waitForSelector('#b-kind-mod'); await tp.click('#b-kind-mod');
     await tp.waitForSelector('#b-mod');

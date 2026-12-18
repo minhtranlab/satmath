@@ -228,7 +228,8 @@ function pwtCheck(code, sid, qid, answer, timeSec, tryNo) {
         skill: txt_(tg.skill), subskill: txt_(tg.subskill), difficulty: tg.difficulty || '', level: tg.level || '',
         try1_answer: txt_(a), try1_correct: corr ? 1 : 0, final_answer: txt_(a), best_correct: corr ? 1 : 0, n_tries: 1, locked: locked1 ? 1 : '', fixed_at: '',
         n_changes: 0, change_pattern: 'none', eliminated: '', ever_marked: false, visits: 1, time_try1_sec: round_(secs, 1), time_total_sec: round_(secs, 1),
-        time_answer_sec: round_(secs, 1), pace_ratio: round_(tp.ratio, 2), away_n: '', away_sec: '', calc_used: false, ref_used: false, profile: tp.profile,
+        time_answer_sec: round_(secs, 1), pace_ratio: round_(tp.ratio, 2), away_n: '', away_sec: '', calc_used: false, ref_used: false,
+        profile: rushProfile_({ profile: tp.profile, try1_correct: corr ? 1 : 0, try1_answer: a, time_answer_sec: secs, difficulty: tg.difficulty }, q.type || 'mcq'),
         flags: flags.join(','), submitted_at: now, asked: '', ask_note: '', ask_at: '', ask_status: '', ask_code: '' }]);
       appendObjects_('Tries', [{ set_id: String(sid), student_code: normCode_(s.student_code), qid: qid, try_no: 1, answer: txt_(a), correct: corr ? 1 : 0, time_sec: round_(secs, 1), at: now }]);
       var lvc = pwtLevelStep_(t, s);   // #123 level changed → the page peeks again

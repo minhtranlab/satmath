@@ -183,7 +183,8 @@ function createGas(appDir, tabs, opts = {}) {
     },
     ContentService: { MimeType: { TEXT: 'TEXT' }, createTextOutput: t => ({ setMimeType() { return this; }, getContent: () => t }) },
     Utilities: { sleep: ms => { SLEPT.push(ms); }, formatDate: fmtDate, base64Encode: b => Buffer.from(b).toString('base64'), DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
-      computeDigest: (alg, str) => Array.from(require('crypto').createHash(alg).update(String(str), 'utf8').digest()).map(v => v > 127 ? v - 256 : v) },
+      computeDigest: (alg, str) => Array.from(require('crypto').createHash(alg).update(String(str), 'utf8').digest()).map(v => v > 127 ? v - 256 : v),
+      Charset: { UTF_8: 'UTF-8' }, base64EncodeWebSafe: b => Buffer.from(b.map ? b.map(v => v & 255) : b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_') },
     Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh', getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@x' }) },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
     HtmlService: { XFrameOptionsMode: { DEFAULT: 0, ALLOWALL: 1 } }
@@ -218,7 +219,7 @@ function createGas(appDir, tabs, opts = {}) {
     calls() { return CALLS; }, resetCalls() { CALLS = 0; },
     admin(fn) { return ctx[fn + '_'](); },
     call(fn, args) { if (typeof ctx[fn] !== 'function' || fn.endsWith('_')) throw new Error('No such server function: ' + fn); ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; resetCall(); return ctx[fn](...args); },   // one call = one fresh execution
-    fresh() { ['_settings', '_qrows', '_batchLive', '_skillIdx', '_libIdx', '_timeNorms', '_ss', '_plForms', '_skProf', '_ovr', '_plItems', '_asgTitle', '_modTab', '_goalCtx', '_goalMem'].forEach(k => { if (k in ctx) ctx[k] = null; }); ctx._batch = {}; ctx._setQ = {}; ctx._plLatest = {}; ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; resetCall(); for (const k of [...store.keys()]) if (/^sml[vthc]_/.test(k)) store.delete(k); }, // = a new Apps Script execution
+    fresh() { ['_settings', '_qrows', '_batchLive', '_skillIdx', '_libIdx', '_timeNorms', '_ss', '_plForms', '_skProf', '_ovr', '_plItems', '_asgTitle', '_modTab', '_goalCtx', '_goalMem', '_hidMap'].forEach(k => { if (k in ctx) ctx[k] = null; }); ctx._batch = {}; ctx._setQ = {}; ctx._plLatest = {}; ctx._tables = {}; ctx._readMode = 'fresh'; ctx._pre = null; resetCall(); for (const k of [...store.keys()]) if (/^sml[vthc]_/.test(k)) store.delete(k); }, // = a new Apps Script execution
     shift(ms) { SHIFT += ms; }, resetShift() { SHIFT = 0; },
     table(name) { const k = Object.keys(sheets).find(x => sheets[x].name === name); const rows = sheets[k].rows; const h = rows[0]; return rows.slice(1).filter(r => r.some(v => v !== '')).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : shown(r[i])]))); }
   };

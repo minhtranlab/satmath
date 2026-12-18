@@ -10,7 +10,7 @@ var PERF_TABS_ = ['Settings', 'Students', 'Classes', 'Assignments', 'Sets', 'Res
 
 function resetMemo_() {
   _settings = null; _qrows = null; _ovr = null; _batchLive = null; _skillIdx = null; _libIdx = null; _batch = {}; _setQ = {}; _timeNorms = null;
-  _plForms = null; _plLatest = {}; _skProf = null; _asgTitle = null; _plItems = null;
+  _plForms = null; _plLatest = {}; _skProf = null; _asgTitle = null; _plItems = null; _hidMap = null; _goalCtx = null; _goalMem = null;
   if (typeof _tables !== 'undefined') _tables = {};
   if (typeof _ccache !== 'undefined') _ccache = {};
 }
@@ -34,8 +34,8 @@ function perfRun_() {
       _forceFresh = false;
       var out = { ms: Date.now() - a, info: extra, where: top(acc) }; acc = null; return out;
     };
-    var f = one(true), c = one(false);
-    steps.push({ name: name, ms: f.ms, snap_ms: c.ms, info: f.info || c.info, snap_where: c.where });
+    var f = one(true), c = one(false), h0 = _rcHit, c2 = one(false);   // #137 a 3rd run: the whole answer from the cache
+    steps.push({ name: name, ms: f.ms, snap_ms: c.ms, answer_cache_ms: c2.ms, answer_cache_hit: _rcHit > h0, info: f.info || c.info, snap_where: c.where });
   };
   _perfAllowInactive = true;
   var raw = function (name, fn) { resetMemo_(); var a = Date.now(), x = ''; try { x = fn(); } catch (e) { x = 'error'; } steps.push({ name: name, ms: Date.now() - a, info: x }); };

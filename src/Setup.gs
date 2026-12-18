@@ -7,7 +7,7 @@
 var TABS_ = [
   ['README', null],
   ['Settings', ['key', 'value', 'meaning']],
-  ['Students', ['student_code', 'name', 'active', 'classes', 'created_in', 'created_at', 'note']],
+  ['Students', ['student_code', 'name', 'active', 'classes', 'created_in', 'created_at', 'note', 'hidden']],
   ['Classes', ['class_id', 'name', 'student_codes', 'active', 'created_in', 'note']],
   ['Sets', ['set_id', 'student_code', 'kind', 'skill', 'assignment_id', 'n', 'qids', 'level_at_start', 'slots', 'created_at',
             'submitted_at', 'status', 'first_try', 'best_score', 'n_blank', 'time_used_min', 'sittings', 'current_q', 'last_saved_at',

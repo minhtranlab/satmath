@@ -188,7 +188,9 @@ function poolCounts_() {
     if (st === 'excluded') o.excluded++; else if (st === 'hold') o.hold++; else if (B || st === 'candidate') o.B++;
     else if (st === 'live') { o.served += live[b] ? 1 : 0; var d = String(r.difficulty || '').toUpperCase(); if (live[b] && o[d] !== undefined) o[d]++; }
   });
-  return JSON.stringify({ ok: true, version: APP_VERSION, at: nowIso_(), total: tot, skills: by, batches: bat });
+  var rt = readTable_('Responses'), rn = rt.rows.filter(function (r) { return String(r.profile) === 'FAST_WRONG'; }).length, rx = rt._rush || { gone: 0, added: 0 };
+  return JSON.stringify({ ok: true, version: APP_VERSION, at: nowIso_(), total: tot, skills: by, batches: bat,
+                          rushed: { now: rn, before: rn + rx.gone - rx.added, gone: rx.gone, added: rx.added } });   // #137 R badges: new rule vs stored
 }
 
 /* ---------------- skills (Skills.gs) ---------------- */

@@ -90,12 +90,12 @@ console.log('[server: tab snapshots]');
     check(E.st.gas.ctx.readTable_('Students').rows.find(r => r.student_code === 'FX-T03').active === 'No', 'the server has it: FX-T03 active = No');
     await page.waitForFunction(() => !document.querySelector('[data-prof="FX-T03"]'), null, { timeout: 15000 });
     check(true, 'inactive students hidden in the list by default');
-    await page.check('#t-show-off'); await page.waitForSelector('tr.off [data-prof="FX-T03"]');
+    await page.check('#t-show-off'); await page.waitForSelector('.t-scard.off[data-prof="FX-T03"]');
     check(true, '"Show inactive" shows them (greyed)');
     await H.shot(page, 'speed_home_inactive');
 
     console.log('[write queue]');
-    await page.click('tr.off [data-prof="FX-T03"]'); await page.waitForSelector('#t-p-act');
+    await page.click('.t-scard.off[data-prof="FX-T03"]'); await page.waitForSelector('#t-p-act');
     // order: rename then turn on, sent one after the other
     E.st.rpcLog = [];
     await page.click('#t-p-ren'); await page.fill('.t-modal [name=name]', 'Queue (test)'); await page.click('.t-modal .btns button:last-child');

@@ -13,12 +13,14 @@ var UPDATE_PREFIX = 'SAT Math Lib update: ';
 
 function stamp_() { return APP_VERSION + ' · ' + APP_BUILD; }
 
+/** #137 (MSB #97) the answer names the build FIRST ("SAT Math Lib update: done · build f0cdafb · v0.27.0 (…)") so the Action
+ *  can check, within its first 400 characters, that this answer came from the version it just deployed. */
 function runUpdateIfNeeded_() {
-  var lock = scriptLock_();
-  if (!lock.tryLock(20000)) return UPDATE_PREFIX + 'busy (another update is running) · ' + stamp_();
+  var lock = scriptLock_(), tail = ' · build ' + APP_BUILD + ' · ' + APP_VERSION;
+  if (!lock.tryLock(20000)) return UPDATE_PREFIX + 'busy (another update is running)' + tail;
   try {
-    if (String(currentStamp_().value) === stamp_()) return UPDATE_PREFIX + 'already up to date · ' + stamp_();
-    return UPDATE_PREFIX + doUpdate_().status + ' · ' + stamp_();
+    if (String(currentStamp_().value) === stamp_()) return UPDATE_PREFIX + 'already up to date' + tail;
+    return UPDATE_PREFIX + doUpdate_().status + tail;
   } finally { lock.releaseLock(); }
 }
 

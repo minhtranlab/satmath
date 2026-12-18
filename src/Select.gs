@@ -481,10 +481,9 @@ function startReviewCore_(code) {
 /* ============================== home ============================== */
 
 /** Everything the home needs in one call: assignments (B6), open sets, skills (with "n new" + progress dot), Review, history. */
-function homeData(code) {
+function homeData0_(code) {
   cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
   var st = requireStudent_(code), codeN = normCode_(st.student_code), S = getSettings_();
-  goalSyncIfNeeded_(codeN);                                         // #136 a Daily goal period ended: close it (once, under the lock)
   var pool = livePool_(), tries = firstTries_(codeN), hist = historyOf_(codeN, tries);
   var acc = {};
   tries.forEach(function (t) {

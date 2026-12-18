@@ -67,7 +67,7 @@ function msPos_(xs, level) {
   return { steps: best, src: src, by: by };
 }
 
-function mySkills(code) {
+function mySkills0_(code) {
   cachedReads_();                                                   // read-only: snapshots, no Sheet (#42)
   var st = requireStudent_(code), codeN = normCode_(st.student_code);
   return mySkillsOf_(codeN);
