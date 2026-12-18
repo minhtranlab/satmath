@@ -150,7 +150,8 @@ const inkOf = p => p.$$eval('#tmain canvas.pen-cv', cs => cs.reduce((n, c) => { 
     // End on Control → the result there; Present says ended on its next Refresh
     await ct.click('#pc-end'); await ct.waitForSelector('#modal-root.on'); await ct.click('#modal-root .btns .btn-blue'); await H.endNowIfEnding(ct);
     await ct.waitForSelector('#scr-result.on', { timeout: 15000 });
-    await pr.click('#gl-ref'); await pr.waitForSelector('#scr-result.on #pwt-qs', { timeout: 15000 });
+    if (!(await pr.$('#scr-result.on'))) await pr.click('#gl-ref', { timeout: 3000 }).catch(() => {});   // #138: Present may already follow by itself (5-s state ping)
+    await pr.waitForSelector('#scr-result.on #pwt-qs', { timeout: 15000 });
     const pTxt = await pr.$eval('#scr-result', e => e.innerText);
     check(/Right\s*1\s*\/2|Right\s*0\s*\/2|Right\s*\d+\s*\/\s*\d+/i.test(pTxt) && /Time/.test(pTxt) && !/Estimated score|Best Score/.test(pTxt), '#119 End on Control → Present\'s next Refresh: the session summary (first try right / wrong, time, no SAT score)');
     await shot(pr, 'pwt119_ipad_present_after_end');
