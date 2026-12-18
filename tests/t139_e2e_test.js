@@ -71,6 +71,7 @@ const T = 'TEACH-FX-9';
     await s.goto(E.url); await s.waitForSelector('#pwt-card', { timeout: 20000 }); await s.tap('#pwt-go'); await s.waitForSelector('#scr-test.pwt #btn-check'); await waitMath(s);
     check(!!(await s.$('#scr-test .q.on .mkpad')), 'Practice with teacher (iPad): the grid-in has the keypad');
     for (const k of ['7', '7']) await s.tap('#scr-test .q.on .mkpad [data-k="' + k + '"]');
+    await shot(s, 't139_keypad_pwt_ipad');
     await s.keyboard.press('PrintScreen'); await sleep(600);
     G().fresh(); const lv = G().call('pwtLive', [T, sid, 'control', []]);
     check(lv.live.helper && lv.live.helper.kinds === 'shot', 'Control: ⚠ screenshot on the open question (before the try)');
@@ -79,11 +80,12 @@ const T = 'TEACH-FX-9';
     G().fresh(); const tr1 = G().table('Tries').filter(x => x.set_id === sid).pop();
     check(tr1 && tr1.helper_kinds === 'shot' && Number(tr1.helper_n) === 1 && tr1.answer.replace(/^'/, '') === '77', 'the try saved: answer 77 (keypad) + helper shot (Tries helper_n / kinds)');
     // one place at a time: the same student on a laptop (no touch → no keypad); the iPad gets the cover
+    await sleep(1200);                                                     // the iPad's own check after Check has come back
+    await s.fill('#scr-test .q.on .spr-in', '').catch(() => {});
+    for (const k of ['1', '2']) await s.tap('#scr-test .q.on .mkpad [data-k="' + k + '"]');
     const lp = (await E.newPage('desktop1280')).page; lp.on('pageerror', e => { errs++; console.error('laptop', e.message); });
     await H.login(lp, E.url, S); await lp.waitForSelector('#pwt-card', { timeout: 20000 }); await lp.click('#pwt-go'); await lp.waitForSelector('#scr-test.pwt #btn-check'); await sleep(500);
     check(!(await lp.$('.mkpad')), 'laptop (mouse / keyboard): no keypad, the box is unchanged');
-    await s.fill('#scr-test .q.on .spr-in', '').catch(() => {});
-    for (const k of ['1', '2']) await s.tap('#scr-test .q.on .mkpad [data-k="' + k + '"]');
     await s.evaluate(() => { window.dispatchEvent(new Event('focus')); }); await s.waitForSelector('#place-cover:not([hidden])', { timeout: 8000 });
     check(/This is open on another device\./.test(await s.$eval('#place-cover', e => e.innerText)) && !!(await s.$('#place-use')), 'iPad (opened elsewhere): cover "This is open on another device." + Use here');
     await shot(s, 't139_one_place_cover_ipad');
